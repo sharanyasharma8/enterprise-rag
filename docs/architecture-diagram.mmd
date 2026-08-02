@@ -1,0 +1,45 @@
+flowchart TB
+    subgraph Client
+        U[User / API client]
+    end
+
+    subgraph API["FastAPI (api service)"]
+        AUTH[Auth routes]
+        DOCS[Document routes]
+        CHAT[Chat routes]
+        HEALTH[Health / readiness]
+    end
+
+    subgraph Worker["Celery worker service"]
+        PARSE[Parse: PDF/DOCX/PPTX/XLSX]
+        CHUNK[Chunk: token-windowed]
+        EMBED[Embed: OpenAI]
+        PERSIST[Persist: Postgres + Qdrant]
+    end
+
+    subgraph Data["Data layer"]
+        PG[(PostgreSQL)]
+        QD[(Qdrant)]
+        RD[(Redis)]
+    end
+
+    subgraph External
+        OAI[OpenAI API]
+    end
+
+    U --> AUTH
+    U --> DOCS
+    U --> CHAT
+    DOCS -->|enqueue| RD
+    RD --> PARSE --> CHUNK --> EMBED --> PERSIST
+    EMBED --> OAI
+    PERSIST --> PG
+    PERSIST --> QD
+    CHAT --> OAI
+    CHAT --> QD
+    CHAT --> PG
+    CHAT --> RD
+    AUTH --> PG
+    HEALTH --> PG
+    HEALTH --> QD
+    HEALTH --> RD

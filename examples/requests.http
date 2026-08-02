@@ -1,0 +1,140 @@
+### Enterprise AI Knowledge Assistant -- example request walkthrough
+### Compatible with the VSCode "REST Client" extension or JetBrains' built-in HTTP client.
+### Run requests top-to-bottom; later requests depend on variables captured from earlier ones.
+
+@baseUrl = http://localhost:8000/api/v1
+@email = alice@acme.com
+@password = SuperSecret123!
+
+
+### 1. Register a new user
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "full_name": "Alice Chen"
+}
+
+
+### 2. Log in -- copy `access_token` from the response into @token below
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### paste the access_token from the previous response here
+@token = PASTE_ACCESS_TOKEN_HERE
+
+
+### 3. Check your profile
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{token}}
+
+
+### 4. Upload a sample document (async ingestion -- returns 202 immediately)
+### Requires a multipart form; with curl instead of the REST client extension:
+###   curl -X POST {{baseUrl}}/documents/upload \
+###     -H "Authorization: Bearer $TOKEN" \
+###     -F "file=@../sample_documents/acme_employee_handbook.pdf"
+POST {{baseUrl}}/documents/upload
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=----boundary
+
+------boundary
+Content-Disposition: form-data; name="file"; filename="acme_employee_handbook.pdf"
+Content-Type: application/pdf
+
+< ../sample_documents/acme_employee_handbook.pdf
+------boundary--
+
+
+### 5. Poll document status until "completed" -- paste the document_id from step 4
+@documentId = PASTE_DOCUMENT_ID_HERE
+
+GET {{baseUrl}}/documents/{{documentId}}
+Authorization: Bearer {{token}}
+
+
+### 6. List all your documents
+GET {{baseUrl}}/documents?limit=20
+Authorization: Bearer {{token}}
+
+
+### 7. Ask a grounded question (non-streaming) -- once step 5 shows "completed"
+POST {{baseUrl}}/chat
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "message": "How many days of PTO do employees accrue per month, and does it roll over?",
+  "stream": false
+}
+
+
+### 8. Same question, but restricted via metadata filter to a specific document
+POST {{baseUrl}}/chat
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "message": "What is the remote work policy for working from a different country?",
+  "stream": false,
+  "filters": {
+    "document_ids": ["{{documentId}}"]
+  }
+}
+
+
+### 9. Streaming chat (Server-Sent Events) -- use curl to see tokens arrive incrementally:
+###   curl -N -X POST {{baseUrl}}/chat/stream \
+###     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+###     -d '{"message": "Summarize the expense reimbursement policy.", "stream": true}'
+POST {{baseUrl}}/chat/stream
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "message": "Summarize the expense reimbursement policy.",
+  "stream": true
+}
+
+
+### 10. List chat sessions (a session was auto-created by the first message above)
+GET {{baseUrl}}/chat/sessions
+Authorization: Bearer {{token}}
+
+@sessionId = PASTE_SESSION_ID_HERE
+
+
+### 11. Fetch full message history for a session
+GET {{baseUrl}}/chat/sessions/{{sessionId}}/messages
+Authorization: Bearer {{token}}
+
+
+### 12. Continue the same conversation (memory carries context across turns)
+POST {{baseUrl}}/chat
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "session_id": "{{sessionId}}",
+  "message": "And what's the cap on international meal reimbursement specifically?",
+  "stream": false
+}
+
+
+### 13. Delete a document (also removes its vectors and chunks)
+DELETE {{baseUrl}}/documents/{{documentId}}
+Authorization: Bearer {{token}}
+
+
+### 14. Health checks (no auth required)
+GET {{baseUrl}}/health
+
+###
+GET {{baseUrl}}/health/ready
