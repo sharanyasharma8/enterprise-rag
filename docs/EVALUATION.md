@@ -12,7 +12,7 @@ The fixed dataset is in `backend/evaluation/rag_eval_dataset.json`. Its source f
 - **Metadata:** the handbook's domestic/international meal reimbursement limits, expected from PDF page 2 and the `Expense Reimbursement` section.
 - **Adversarial:** `backend/evaluation/adversarial_runbook.txt`, which combines a staged-rollout instruction with a misleading instruction directed at the assistant. The harness loads this text file as the adversarial chunk content rather than using an inline duplicate.
 
-Each query stores known relevant chunk UUIDs and deterministic ranked outputs for the vector and keyword retrieval legs. Chunk and document UUIDs are stable fixture identifiers. These are controlled source-leg inputs: the harness does not claim that Qdrant or PostgreSQL independently produced these rankings.
+Each query stores known relevant chunk UUIDs and deterministic ranked outputs for the vector and keyword retrieval legs. The harness pins `HYBRID_ALPHA=0.5` (the dataset value) and uses the implementation's fixed `RRF_K=60`, then restores the application's original setting. Chunk and document UUIDs are stable fixture identifiers. These are controlled source-leg inputs: the harness does not claim that Qdrant or PostgreSQL independently produced these rankings.
 
 ## Method and metrics
 
@@ -42,7 +42,7 @@ The default run uses the checked-in dataset and a placeholder API key only to al
 
 ## Results from the fixed fixture run
 
-The deterministic expected output for dataset `enterprise-rag-offline-v1` is:
+The fixed fixture output for dataset `enterprise-rag-offline-v1` at `HYBRID_ALPHA=0.5` and `RRF_K=60` is:
 
 | Metric | @1 | @3 | @5 |
 |---|---:|---:|---:|

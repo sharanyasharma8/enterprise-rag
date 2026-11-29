@@ -53,6 +53,9 @@ def load_dataset(path: Path = DEFAULT_DATASET) -> dict[str, Any]:
     if len(chunk_ids) != len(set(chunk_ids)):
         raise ValueError("Evaluation dataset contains duplicate chunk_id values.")
     known_ids = set(chunk_ids)
+    alpha = float(dataset["hybrid_alpha"])
+    if not 0.0 <= alpha <= 1.0:
+        raise ValueError("hybrid_alpha must be between 0 and 1.")
     for query in dataset["queries"]:
         unknown = (set(query["relevant_chunk_ids"]) |
                    set(query["vector_order"]) | set(query["keyword_order"])) - known_ids
@@ -176,8 +179,10 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict[str, Any]:
         hybrid_retriever.vector_search,
         hybrid_retriever.keyword_search,
     )
+    original_alpha = hybrid_retriever.settings.HYBRID_ALPHA
     results_by_query: dict[str, list] = {}
     try:
+        hybrid_retriever.settings.HYBRID_ALPHA = float(dataset["hybrid_alpha"])
         for query_case in dataset["queries"]:
             results_by_query[query_case["query_id"]] = asyncio.run(
                 _retrieve_with_fixture(query_case, chunks_by_id)
@@ -186,6 +191,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict[str, Any]:
         (hybrid_retriever.embed_query,
          hybrid_retriever.vector_search,
          hybrid_retriever.keyword_search) = original_functions
+        hybrid_retriever.settings.HYBRID_ALPHA = original_alpha
 
     answerable = [
         query for query in dataset["queries"] if query["relevant_chunk_ids"]
@@ -297,6 +303,10 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict[str, Any]:
     return {
         "dataset_id": dataset["dataset_id"],
         "method": "production hybrid_retrieve() RRF with deterministic vector/keyword rank fixtures",
+        "configuration": {
+            "hybrid_alpha": float(dataset["hybrid_alpha"]),
+            "rrf_k": hybrid_retriever._RRF_K,
+        },
         "retrieval_metrics": retrieval_metrics,
         "no_evidence": {
             "queries": len(absent_cases),

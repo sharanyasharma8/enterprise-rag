@@ -5,6 +5,7 @@ def test_fixed_evaluation_metrics_and_absent_evidence():
     report = run_evaluation()
 
     assert report["dataset_id"] == "enterprise-rag-offline-v1"
+    assert report["configuration"] == {"hybrid_alpha": 0.5, "rrf_k": 60}
     assert report["retrieval_metrics"]["evaluated_answerable_queries"] == 4
     assert report["retrieval_metrics"]["recall_at_k"] == {
         "1": 0.75,
