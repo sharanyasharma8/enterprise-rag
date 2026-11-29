@@ -20,7 +20,7 @@ from typing import Any
 
 # The application creates an OpenAI client at import time. A non-secret
 # placeholder satisfies construction; no network call is made by this harness.
-os.environ.setdefault("OPENAI_API_KEY", "sk-offline-evaluation-no-network")
+if not os.environ.get("OPENAI_API_KEY"):\n    os.environ["OPENAI_API_KEY"] = "sk-offline-evaluation-no-network"
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
@@ -147,7 +147,13 @@ async def _retrieve_with_fixture(query_case: dict[str, Any],
 
 
 def _expected_metadata_matches(chunk: Any, expected: dict[str, Any]) -> bool:
-    return all(getattr(chunk, field) == value for field, value in expected.items())
+    for field, expected_value in expected.items():
+        actual_value = getattr(chunk, field)
+        if field in {"chunk_id", "document_id"}:
+            actual_value = str(actual_value)
+        if actual_value != expected_value:
+            return False
+    return True
 
 
 def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict[str, Any]:
