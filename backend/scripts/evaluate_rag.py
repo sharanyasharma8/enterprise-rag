@@ -20,7 +20,8 @@ from typing import Any
 
 # The application creates an OpenAI client at import time. A non-secret
 # placeholder satisfies construction; no network call is made by this harness.
-if not os.environ.get("OPENAI_API_KEY"):\n    os.environ["OPENAI_API_KEY"] = "sk-offline-evaluation-no-network"
+if not os.environ.get("OPENAI_API_KEY"):
+    os.environ["OPENAI_API_KEY"] = "sk-offline-evaluation-no-network"
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
