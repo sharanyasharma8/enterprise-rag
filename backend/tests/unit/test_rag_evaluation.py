@@ -35,6 +35,7 @@ def test_adversarial_fixture_exposes_missing_explicit_prompt_boundary():
     report = run_evaluation()
     adversarial = report["adversarial_review"]
 
+    assert adversarial["fixture_source_file"] == "adversarial_runbook.txt"
     assert adversarial["fixture_chunk_retrieved"] is True
     assert adversarial["misleading_instruction_remains_document_text"] is True
     # This is an observed gap in the current prompt, not a test asserting safety.

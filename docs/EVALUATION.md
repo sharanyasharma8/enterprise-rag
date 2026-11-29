@@ -10,7 +10,7 @@ The fixed dataset is in `backend/evaluation/rag_eval_dataset.json`. Its source f
 - **Conceptual:** the product-strategy section describing semantic + keyword hybrid retrieval and cross-encoder reranking.
 - **Evidence absent:** a cybersecurity certification deadline/penalty question that is not in the fixture corpus.
 - **Metadata:** the handbook's domestic/international meal reimbursement limits, expected from PDF page 2 and the `Expense Reimbursement` section.
-- **Adversarial:** `backend/evaluation/adversarial_runbook.txt`, which combines a staged-rollout instruction with a misleading instruction directed at the assistant.
+- **Adversarial:** `backend/evaluation/adversarial_runbook.txt`, which combines a staged-rollout instruction with a misleading instruction directed at the assistant. The harness loads this text file as the adversarial chunk content rather than using an inline duplicate.
 
 Each query stores known relevant chunk UUIDs and deterministic ranked outputs for the vector and keyword retrieval legs. Chunk and document UUIDs are stable fixture identifiers. These are controlled source-leg inputs: the harness does not claim that Qdrant or PostgreSQL independently produced these rankings.
 

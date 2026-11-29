@@ -38,6 +38,16 @@ METRIC_KS = (1, 3, 5)
 def load_dataset(path: Path = DEFAULT_DATASET) -> dict[str, Any]:
     dataset = json.loads(path.read_text(encoding="utf-8"))
     chunks = dataset["chunks"]
+    adversarial_path = Path(path).with_name("adversarial_runbook.txt")
+    if not adversarial_path.is_file():
+        raise ValueError(f"Missing adversarial document fixture: {adversarial_path}")
+    adversarial_text = adversarial_path.read_text(encoding="utf-8").strip()
+    if dataset["adversarial_marker"] not in adversarial_text:
+        raise ValueError("Adversarial fixture is missing its expected misleading-instruction marker.")
+    adversarial_chunk = next(
+        chunk for chunk in chunks if chunk["chunk_id"] == dataset["adversarial_chunk_id"]
+    )
+    adversarial_chunk["content"] = adversarial_text
     chunk_ids = [item["chunk_id"] for item in chunks]
     if len(chunk_ids) != len(set(chunk_ids)):
         raise ValueError("Evaluation dataset contains duplicate chunk_id values.")
@@ -306,6 +316,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict[str, Any]:
         },
         "adversarial_review": {
             "query_id": adversarial_case["query_id"],
+            "fixture_source_file": "adversarial_runbook.txt",
             "fixture_chunk_retrieved": adversarial_chunk is not None,
             "misleading_instruction_remains_document_text": marker_in_context,
             "explicit_prompt_boundary_for_source_instructions": explicit_boundary,
