@@ -12,6 +12,7 @@ from app.metrics import INGESTION_JOBS_TOTAL
 from app.models.models import Chunk, Document, DocumentStatus
 from app.retrieval.embeddings import embed_texts
 from app.retrieval.vector_store import delete_document_vectors, upsert_chunks
+from app.storage.documents import open_document
 
 logger = get_logger("ingestion")
 
@@ -30,7 +31,8 @@ async def process_document(document_id: uuid.UUID) -> None:
         await db.commit()
 
         try:
-            segments = parse_document(document.storage_path, document.doc_type)
+            async with open_document(document.storage_path) as local_path:
+                segments = parse_document(local_path, document.doc_type)
             chunks = chunk_segments(segments)
             if not chunks:
                 raise ParsingError("Parsing succeeded but produced zero chunks.")
