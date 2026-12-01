@@ -100,3 +100,11 @@ async def clear_session(session_id: uuid.UUID) -> None:
         await get_redis().delete(_key(session_id))
     except RedisError:
         return
+
+
+async def close_redis_client() -> None:
+    """Close the cached Redis connection pool during API shutdown."""
+    global _redis
+    if _redis is not None:
+        await _redis.aclose()
+        _redis = None
