@@ -143,6 +143,7 @@ async def upload_document(
             status=DocumentStatus.PENDING,
         )
     except Exception:
+        await db.rollback()
         if os.path.exists(storage_path):
             # Preserve a stored document only when its database record was
             # committed and the queue failure was recorded for operator recovery.
