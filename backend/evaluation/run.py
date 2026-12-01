@@ -15,6 +15,7 @@ import asyncio
 import json
 import math
 import statistics
+import tempfile
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,7 +24,7 @@ from typing import Any
 import httpx
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.chat.citations import build_context_block, extract_cited_sources
 from app.chat.rag_chain import generate_answer_with_usage
@@ -37,7 +38,7 @@ from app.evaluation.metrics import (
     reciprocal_rank_at_k,
     term_coverage,
 )
-from app.models.models import Document, DocumentStatus
+from app.models.models import Document, DocumentStatus, User
 from app.retrieval.embeddings import embed_query, get_embedding_tokens_used
 from app.retrieval.hybrid_retriever import hybrid_retrieve
 from app.retrieval.keyword_search import keyword_search
@@ -225,8 +226,6 @@ async def run_benchmark(
             me = await client.get("/auth/me", headers=headers)
             me.raise_for_status()
             owner_id = uuid.UUID(me.json()["id"])
-
-            import tempfile
 
             with tempfile.TemporaryDirectory(prefix="enterprise-rag-eval-") as temp_dir:
                 corpus_paths = build_corpus(temp_dir)
@@ -457,19 +456,45 @@ async def run_benchmark(
         report["report_path"] = str(report_path)
         return report
     finally:
-        if token and uploaded_ids and not keep_documents:
+        if token and not keep_documents:
             async with httpx.AsyncClient(
                 base_url=api_base_url.rstrip("/"), timeout=60
             ) as cleanup_client:
                 cleanup_headers = {"Authorization": f"Bearer {token}"}
                 for document_id in uploaded_ids:
                     try:
-                        await cleanup_client.delete(
+                        response = await cleanup_client.delete(
                             f"/documents/{document_id}", headers=cleanup_headers
                         )
-                    except httpx.HTTPError:
-                        # Preserve benchmark evidence even if object-store cleanup is offline.
-                        continue
+                        if response.status_code != 404:
+                            response.raise_for_status()
+                    except httpx.HTTPError as exc:
+                        # Keep the test user when a document could not be removed; deleting the
+                        # owner would cascade Postgres rows while leaving object/vector data behind.
+                        print(f"Benchmark document cleanup failed for {document_id}: {exc}")
+
+            try:
+                async with AsyncSessionLocal() as cleanup_db:
+                    user_result = await cleanup_db.execute(
+                        select(User).where(User.email == email)
+                    )
+                    benchmark_user = user_result.scalar_one_or_none()
+                    if benchmark_user is not None:
+                        remaining_documents = await cleanup_db.execute(
+                            select(Document.id).where(Document.owner_id == benchmark_user.id).limit(1)
+                        )
+                        if remaining_documents.scalars().first() is None:
+                            await cleanup_db.execute(
+                                delete(User).where(User.id == benchmark_user.id)
+                            )
+                            await cleanup_db.commit()
+                        else:
+                            print(
+                                "Benchmark user retained because one or more uploaded documents "
+                                "could not be deleted."
+                            )
+            except Exception as exc:
+                print(f"Benchmark user cleanup failed for {email}: {exc}")
 
 
 def main() -> None:

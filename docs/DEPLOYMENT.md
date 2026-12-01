@@ -179,7 +179,7 @@ export OPENAI_API_KEY="<your-openai-api-key>"
 python -m evaluation.run --api-base-url "https://<your-api-service>.onrender.com/api/v1" --enable-llm-judge
 ```
 
-It creates a temporary benchmark user, uploads the four evaluation documents, waits for ingestion, compares vector-only, keyword-only, hybrid and reranked retrieval, measures citation precision/recall and required-answer-term coverage, records provider-reported embedding/chat tokens and latency, and writes a JSON report under `evaluation/reports/`. It deletes the uploaded benchmark documents afterwards unless `--keep-documents` is supplied.
+It creates a temporary benchmark user, uploads the four evaluation documents, waits for ingestion, compares vector-only, keyword-only, hybrid and reranked retrieval, measures citation precision/recall and required-answer-term coverage, records provider-reported embedding/chat tokens and latency, and writes a JSON report under `evaluation/reports/`. It deletes the uploaded benchmark documents and temporary benchmark user afterwards unless `--keep-documents` is supplied. If an uploaded document cannot be deleted, it retains the owner record rather than cascading database rows and orphaning vector/object-store data.
 
 The optional LLM judge is a secondary, subjective faithfulness signal, not ground truth. Cost estimates are calculated only when all three `OPENAI_*_PRICE_PER_1M_USD` variables are configured; they exclude document-ingestion embeddings performed in the separate worker and exclude judge calls. Inspect the per-question report rather than changing quality thresholds just to make a run pass.
 
