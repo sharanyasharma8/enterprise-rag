@@ -2,6 +2,7 @@ from openai import AsyncOpenAI
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.config import get_settings
+from app.metrics import EMBEDDING_INPUT_TOKENS_TOTAL
 
 settings = get_settings()
 _client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
@@ -12,6 +13,8 @@ _BATCH_SIZE = 100  # OpenAI embeddings endpoint accepts batched input; keeps ing
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=10))
 async def _embed_batch(texts: list[str]) -> list[list[float]]:
     response = await _client.embeddings.create(model=settings.OPENAI_EMBEDDING_MODEL, input=texts)
+    if response.usage is not None:
+        EMBEDDING_INPUT_TOKENS_TOTAL.inc(response.usage.prompt_tokens)
     return [item.embedding for item in response.data]
 
 
