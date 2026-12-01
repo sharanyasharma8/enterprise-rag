@@ -6,7 +6,6 @@ from docx import Document as WordDocument
 from fpdf import FPDF
 from openpyxl import Workbook
 from pptx import Presentation
-from pptx.util import Inches
 
 
 def build_corpus(output_dir: str | Path) -> list[Path]:
