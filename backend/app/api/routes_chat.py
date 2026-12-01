@@ -12,7 +12,7 @@ from app.chat.citations import extract_cited_sources
 from app.chat.memory import append_turn, get_history
 from app.chat.rag_chain import generate_answer, stream_answer
 from app.config import get_settings
-from app.db.session import get_db
+from app.db.session import AsyncSessionLocal, get_db
 from app.logging_conf import get_logger
 from app.metrics import CHAT_REQUESTS_TOTAL, LLM_LATENCY, RERANK_LATENCY, RETRIEVAL_LATENCY
 from app.models.models import ChatSession, Message, MessageRole, User
@@ -41,7 +41,9 @@ async def list_sessions(
     current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ) -> list[ChatSession]:
     result = await db.execute(
-        select(ChatSession).where(ChatSession.owner_id == current_user.id).order_by(ChatSession.updated_at.desc())
+        select(ChatSession)
+        .where(ChatSession.owner_id == current_user.id)
+        .order_by(ChatSession.updated_at.desc())
     )
     return result.scalars().all()
 
@@ -77,8 +79,11 @@ async def _run_retrieval(db: AsyncSession, payload: ChatRequest, owner_id: uuid.
         query=payload.message,
         owner_id=owner_id,
         document_ids=filters.document_ids if filters else None,
-        doc_types=[dt.value for dt in filters.doc_types] if filters and filters.doc_types else None,
+        doc_types=[doc_type.value for doc_type in filters.doc_types]
+        if filters and filters.doc_types
+        else None,
         page_number=filters.page_number if filters else None,
+        section_title=filters.section_title if filters else None,
         top_k=settings.RETRIEVAL_TOP_K,
     )
     retrieval_ms = (time.perf_counter() - t0) * 1000
@@ -100,9 +105,8 @@ async def chat(
 ) -> ChatResponse:
     """Non-streaming chat endpoint -- returns the full answer + citations in one JSON response."""
     session = await _resolve_session(db, payload.session_id, current_user.id)
-
     reranked, latency = await _run_retrieval(db, payload, current_user.id)
-    history = await get_history(session.id)
+    history = await get_history(session.id, db)
 
     t2 = time.perf_counter()
     answer = await generate_answer(history, payload.message, reranked)
@@ -110,7 +114,6 @@ async def chat(
     LLM_LATENCY.observe(llm_ms / 1000)
 
     citations = extract_cited_sources(answer, reranked)
-
     await _persist_turn(db, session.id, payload.message, answer, citations)
     CHAT_REQUESTS_TOTAL.labels(status="success").inc()
 
@@ -129,14 +132,13 @@ async def chat_stream(
     db: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
     """
-    Server-Sent-Events streaming endpoint. Emits `token` events as the LLM
-    generates, followed by a final `done` event carrying the parsed
-    citations -- citations can only be resolved once the full answer text
-    (with its [n] markers) is known.
+    Server-Sent-Events streaming endpoint. A dedicated session is opened
+    inside the generator for final persistence so it does not outlive the
+    request-scoped DB dependency.
     """
     session = await _resolve_session(db, payload.session_id, current_user.id)
     reranked, latency = await _run_retrieval(db, payload, current_user.id)
-    history = await get_history(session.id)
+    history = await get_history(session.id, db)
 
     async def event_generator():
         full_answer = ""
@@ -153,14 +155,23 @@ async def chat_stream(
 
         llm_ms = (time.perf_counter() - t2) * 1000
         LLM_LATENCY.observe(llm_ms / 1000)
-
         citations = extract_cited_sources(full_answer, reranked)
-        await _persist_turn(db, session.id, payload.message, full_answer, citations)
-        CHAT_REQUESTS_TOTAL.labels(status="success").inc()
+
+        try:
+            async with AsyncSessionLocal() as persistence_db:
+                await _persist_turn(
+                    persistence_db, session.id, payload.message, full_answer, citations
+                )
+            CHAT_REQUESTS_TOTAL.labels(status="success").inc()
+        except Exception as exc:
+            logger.error("chat_stream_persistence_failed", error=str(exc))
+            yield f"event: error\ndata: {json.dumps({'detail': 'Could not save chat response'})}\n\n"
+            CHAT_REQUESTS_TOTAL.labels(status="error").inc()
+            return
 
         done_payload = {
             "session_id": str(session.id),
-            "citations": [c.model_dump(mode="json") for c in citations],
+            "citations": [citation.model_dump(mode="json") for citation in citations],
             "latency_ms": {**latency, "llm_ms": round(llm_ms, 1)},
         }
         yield f"event: done\ndata: {json.dumps(done_payload)}\n\n"
@@ -168,7 +179,9 @@ async def chat_stream(
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
-async def _resolve_session(db: AsyncSession, session_id: uuid.UUID | None, owner_id: uuid.UUID) -> ChatSession:
+async def _resolve_session(
+    db: AsyncSession, session_id: uuid.UUID | None, owner_id: uuid.UUID
+) -> ChatSession:
     if session_id is None:
         session = ChatSession(owner_id=owner_id)
         db.add(session)
@@ -178,17 +191,20 @@ async def _resolve_session(db: AsyncSession, session_id: uuid.UUID | None, owner
     return await _get_owned_session(db, session_id, owner_id)
 
 
-async def _persist_turn(db: AsyncSession, session_id: uuid.UUID, question: str, answer: str, citations) -> None:
+async def _persist_turn(
+    db: AsyncSession, session_id: uuid.UUID, question: str, answer: str, citations
+) -> None:
     db.add(Message(session_id=session_id, role=MessageRole.USER, content=question))
     db.add(
         Message(
             session_id=session_id,
             role=MessageRole.ASSISTANT,
             content=answer,
-            citations=[c.model_dump(mode="json") for c in citations],
+            citations=[citation.model_dump(mode="json") for citation in citations],
         )
     )
     await db.commit()
 
+    # Redis is an acceleration layer; failures must not undo durable DB writes.
     await append_turn(session_id, "user", question)
     await append_turn(session_id, "assistant", answer)
