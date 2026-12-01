@@ -120,3 +120,5 @@ async def process_document(document_id: uuid.UUID) -> None:
                     doc_type=failed_document.doc_type.value, status="failed"
                 ).inc()
             logger.error("ingestion_failed", document_id=str(document_id), error=str(exc))
+            # Let the Celery task wrapper apply its configured retry policy.
+            raise
