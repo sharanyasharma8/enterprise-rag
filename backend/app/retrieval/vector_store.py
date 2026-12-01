@@ -17,10 +17,11 @@ def get_qdrant_client() -> AsyncQdrantClient:
 
 
 async def ensure_collection() -> None:
-    """Idempotently create the collection and metadata payload indexes."""
+    """Ensure collection and metadata indexes, including indexes added by later upgrades."""
     client = get_qdrant_client()
     collections = await client.get_collections()
     names = {collection.name for collection in collections.collections}
+
     if settings.QDRANT_COLLECTION not in names:
         await client.create_collection(
             collection_name=settings.QDRANT_COLLECTION,
@@ -29,13 +30,18 @@ async def ensure_collection() -> None:
                 distance=models.Distance.COSINE,
             ),
         )
-        for field, schema in [
-            ("document_id", models.PayloadSchemaType.KEYWORD),
-            ("doc_type", models.PayloadSchemaType.KEYWORD),
-            ("owner_id", models.PayloadSchemaType.KEYWORD),
-            ("page_number", models.PayloadSchemaType.INTEGER),
-            ("section_title", models.PayloadSchemaType.KEYWORD),
-        ]:
+
+    collection_info = await client.get_collection(settings.QDRANT_COLLECTION)
+    existing_indexes = set((collection_info.payload_schema or {}).keys())
+    required_indexes = [
+        ("document_id", models.PayloadSchemaType.KEYWORD),
+        ("doc_type", models.PayloadSchemaType.KEYWORD),
+        ("owner_id", models.PayloadSchemaType.KEYWORD),
+        ("page_number", models.PayloadSchemaType.INTEGER),
+        ("section_title", models.PayloadSchemaType.KEYWORD),
+    ]
+    for field, schema in required_indexes:
+        if field not in existing_indexes:
             await client.create_payload_index(
                 collection_name=settings.QDRANT_COLLECTION,
                 field_name=field,
