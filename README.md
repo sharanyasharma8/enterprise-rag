@@ -27,7 +27,7 @@ separately scaled API/worker deployments.
 - **Format-aware chunking** — token-based windowing (tiktoken) applied *within* each parser's
   natural boundaries, so a chunk never spans two PDF pages or two slides.
 - **Hybrid retrieval** — dense vector search (Qdrant) + Postgres full-text keyword search,
-  fused with Reciprocal Rank Fusion (RRF).
+  fused with weighted Reciprocal Rank Fusion (RRF-style ranking; tune with `HYBRID_ALPHA`).
 - **Cross-encoder reranking** — a second-stage precision pass over the fused candidates, with
   automatic graceful fallback if the model can't be loaded.
 - **Metadata filtering** — restrict retrieval by document, document type, or page number.
@@ -208,6 +208,7 @@ API is running.
 The architecture follows established work in retrieval-augmented generation and information retrieval. These papers informed the design choices below; this project is a practical application, not a reproduction of the papers' experiments or model training.
 
 - **RAG architecture and grounding:** Lewis et al. (2020), [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401), *NeurIPS 2020*. Introduces generation conditioned on retrieved non-parametric knowledge. This project applies the retrieval-then-generate pattern to user-uploaded enterprise documents and returns source citations.
+- **Dense passage retrieval:** Karpukhin et al. (2020), [Dense Passage Retrieval for Open-Domain Question Answering](https://aclanthology.org/2020.emnlp-main.550/), *EMNLP 2020*. Shows how learned dense representations retrieve relevant passages for QA. This project uses OpenAI text embeddings and Qdrant rather than training or deploying the DPR dual-encoder itself.
 - **Hybrid ranking fusion:** Cormack, Clarke and Büttcher (2009), [Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114), *SIGIR 2009*. Motivates the RRF stage that combines independently ranked vector and PostgreSQL full-text results.
 - **Neural passage reranking:** Nogueira and Cho (2019), [Passage Re-ranking with BERT](https://arxiv.org/abs/1901.04085). Motivates a second-stage cross-encoder that scores query/passage pairs after faster candidate retrieval. The app uses a pretrained sentence-transformers cross-encoder; it does not reproduce the paper's training setup.
 - **RAG evaluation dimensions:** Es et al. (2023; revised 2025), [RAGAS: Automated Evaluation of Retrieval Augmented Generation](https://arxiv.org/abs/2309.15217). Highlights that retrieval relevance, context faithfulness and answer quality should be evaluated separately. This project uses a labelled 20-question benchmark, retrieval metrics, citation precision/recall and answer-term coverage; it does **not** claim to implement RAGAS.
