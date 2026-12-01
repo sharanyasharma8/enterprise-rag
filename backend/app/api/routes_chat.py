@@ -9,7 +9,7 @@ from starlette.responses import StreamingResponse
 
 from app.auth.deps import get_current_user
 from app.chat.citations import extract_cited_sources
-from app.chat.memory import append_turn, get_history
+from app.chat.memory import append_turns, get_history
 from app.chat.rag_chain import generate_answer, stream_answer
 from app.config import get_settings
 from app.db.session import AsyncSessionLocal, get_db
@@ -206,5 +206,10 @@ async def _persist_turn(
     await db.commit()
 
     # Redis is an acceleration layer; failures must not undo durable DB writes.
-    await append_turn(session_id, "user", question)
-    await append_turn(session_id, "assistant", answer)
+    await append_turns(
+        session_id,
+        [
+            {"role": "user", "content": question},
+            {"role": "assistant", "content": answer},
+        ],
+    )
