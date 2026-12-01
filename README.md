@@ -70,7 +70,7 @@ detail on the Compose topology, health checks, and scaling knobs.
 
 > **A note on running this in different environments:** this repository was built and its Python
 > code, tests, and Docker/Compose configuration were fully validated *statically* — dependency
-> resolution, linting, and 33 unit/wiring tests all pass against a real virtual environment — but
+> resolution, linting, and 40 offline tests all pass against a real virtual environment — but
 > the sandbox this was authored in has no Docker daemon and no network access to OpenAI or
 > Hugging Face. That means `docker compose up` end-to-end and the live integration suite in
 > `tests/integration/test_full_stack.py` have not been executed by the author in that sandbox;
@@ -142,11 +142,11 @@ pip install -r requirements-dev.txt
 pytest tests/ --ignore=tests/integration/test_full_stack.py -v
 ```
 
-This runs **33 tests**, all offline (no Docker, no network, no API keys required):
+This runs **40 tests**, all offline (no Docker, no network, no live API key required):
 
-- `tests/unit/` — parsers (against real generated sample files), chunking, hybrid-retrieval RRF
-  fusion, reranker fallback behavior, citation extraction, Redis memory (via `fakeredis`), and
-  JWT/password security.
+- `tests/unit/` — parsers (against generated sample files), chunking, hybrid-retrieval RRF
+  fusion and metadata-filter propagation, reranker fallback behavior, citation extraction,
+  Redis memory and Postgres fallback, upload filename/package validation, and JWT/password security.
 - `tests/integration/test_app_wiring.py` — confirms the FastAPI app assembles correctly (every
   router registers, the OpenAPI schema generates, auth-gating works) without needing a live
   database.
