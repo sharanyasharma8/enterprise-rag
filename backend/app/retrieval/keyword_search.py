@@ -13,13 +13,11 @@ async def keyword_search(
     owner_id: uuid.UUID,
     limit: int,
     document_ids: list[uuid.UUID] | None = None,
+    doc_types: list[str] | None = None,
+    page_number: int | None = None,
+    section_title: str | None = None,
 ) -> list[tuple[Chunk, float]]:
-    """
-    Native Postgres full-text search using `ts_rank_cd` over the chunk's
-    precomputed `search_vector` column (GIN-indexed). This is the "keyword"
-    leg of hybrid retrieval -- it catches exact terms (product codes, acronyms,
-    proper nouns) that dense embeddings can under-weight.
-    """
+    """Postgres full-text search with the same tenant and metadata filters as Qdrant."""
     stmt = (
         select(Chunk, text("ts_rank_cd(chunks.search_vector, plainto_tsquery('english', :query)) AS rank"))
         .join(Document, Document.id == Chunk.document_id)
@@ -29,6 +27,12 @@ async def keyword_search(
     )
     if document_ids:
         stmt = stmt.where(Chunk.document_id.in_(document_ids))
+    if doc_types:
+        stmt = stmt.where(Document.doc_type.in_(doc_types))
+    if page_number is not None:
+        stmt = stmt.where(Chunk.page_number == page_number)
+    if section_title is not None:
+        stmt = stmt.where(Chunk.section_title == section_title)
 
     stmt = stmt.order_by(text("rank DESC")).limit(limit)
     result = await db.execute(stmt, {"query": query})
