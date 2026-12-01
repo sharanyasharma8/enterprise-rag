@@ -456,23 +456,25 @@ async def run_benchmark(
         report["report_path"] = str(report_path)
         return report
     finally:
-        if token and not keep_documents:
-            async with httpx.AsyncClient(
-                base_url=api_base_url.rstrip("/"), timeout=60
-            ) as cleanup_client:
-                cleanup_headers = {"Authorization": f"Bearer {token}"}
-                for document_id in uploaded_ids:
-                    try:
-                        response = await cleanup_client.delete(
-                            f"/documents/{document_id}", headers=cleanup_headers
-                        )
-                        if response.status_code != 404:
-                            response.raise_for_status()
-                    except httpx.HTTPError as exc:
-                        # Keep the test user when a document could not be removed; deleting the
-                        # owner would cascade Postgres rows while leaving object/vector data behind.
-                        print(f"Benchmark document cleanup failed for {document_id}: {exc}")
+        if not keep_documents:
+            if token and uploaded_ids:
+                async with httpx.AsyncClient(
+                    base_url=api_base_url.rstrip("/"), timeout=60
+                ) as cleanup_client:
+                    cleanup_headers = {"Authorization": f"Bearer {token}"}
+                    for document_id in uploaded_ids:
+                        try:
+                            response = await cleanup_client.delete(
+                                f"/documents/{document_id}", headers=cleanup_headers
+                            )
+                            if response.status_code != 404:
+                                response.raise_for_status()
+                        except httpx.HTTPError as exc:
+                            # Keep the test user when a document could not be removed; deleting the
+                            # owner would cascade Postgres rows while leaving object/vector data behind.
+                            print(f"Benchmark document cleanup failed for {document_id}: {exc}")
 
+            # Also remove an empty benchmark account when registration succeeded but login failed.
             try:
                 async with AsyncSessionLocal() as cleanup_db:
                     user_result = await cleanup_db.execute(

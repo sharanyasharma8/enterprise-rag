@@ -17,7 +17,7 @@ def build_corpus(output_dir: str | Path) -> list[Path]:
     pdf = FPDF()
     pdf.add_page()
     pdf.set_font("Arial", "B", 16)
-    pdf.cell(0, 12, "Corporate Travel Policy", ln=True)
+    pdf.cell(pdf.epw, 12, "Corporate Travel Policy", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Arial", size=11)
     for paragraph in [
         "Effective date: January 1, 2027.",
@@ -27,7 +27,7 @@ def build_corpus(output_dir: str | Path) -> list[Path]:
         "Employees must submit travel expense claims within 10 business days of returning.",
         "Economy class is required for flights with scheduled duration under 6 hours.",
     ]:
-        pdf.multi_cell(0, 7, paragraph)
+        pdf.multi_cell(pdf.epw, 7, paragraph)
     pdf.output(str(pdf_path))
 
     docx_path = directory / "eval_security_handbook.docx"
