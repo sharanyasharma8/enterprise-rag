@@ -1,5 +1,7 @@
 import os
 import uuid
+import zipfile
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
@@ -12,13 +14,57 @@ from app.ingestion.dispatch import doc_type_from_extension
 from app.ingestion.parsers.base import ParsingError
 from app.ingestion.tasks import ingest_document_task
 from app.logging_conf import get_logger
-from app.models.models import Document, DocumentStatus, User
+from app.models.models import Document, DocumentStatus, DocumentType, User
 from app.retrieval.vector_store import delete_document_vectors
 from app.schemas.schemas import DocumentListResponse, DocumentOut, DocumentUploadResponse
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 settings = get_settings()
 logger = get_logger("documents_api")
+_UPLOAD_CHUNK_BYTES = 1024 * 1024
+_MAX_EXPANDED_UPLOAD_BYTES = settings.MAX_UPLOAD_MB * 20 * 1024 * 1024
+_REQUIRED_PACKAGE_FILES = {
+    DocumentType.DOCX: "word/document.xml",
+    DocumentType.PPTX: "ppt/presentation.xml",
+    DocumentType.XLSX: "xl/workbook.xml",
+}
+
+
+def _safe_display_filename(filename: str) -> str:
+    """Keep only a display name; never use client-supplied path components on disk."""
+    normalized = filename.replace("\\", "/").split("/")[-1]
+    cleaned = "".join(char for char in normalized if ord(char) >= 32 and ord(char) != 127)
+    cleaned = cleaned.strip().strip(".")
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="File must have a valid filename")
+    return cleaned[:512]
+
+
+def _validate_document_file(path: str, doc_type: DocumentType) -> None:
+    """Check basic file signatures and OOXML package structure before parsing."""
+    if doc_type == DocumentType.PDF:
+        with open(path, "rb") as file_handle:
+            if not file_handle.read(5).startswith(b"%PDF-"):
+                raise HTTPException(status_code=415, detail="Uploaded file is not a valid PDF.")
+        return
+
+    if not zipfile.is_zipfile(path):
+        raise HTTPException(status_code=415, detail="Uploaded Office document is not a valid ZIP package.")
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+            members = archive.infolist()
+            expanded_size = sum(member.file_size for member in members)
+            if expanded_size > _MAX_EXPANDED_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="Expanded document exceeds the processing size limit.")
+            required_member = _REQUIRED_PACKAGE_FILES[doc_type]
+            if required_member not in archive.namelist():
+                raise HTTPException(
+                    status_code=415,
+                    detail=f"Uploaded file does not contain the required {doc_type.value.upper()} package data.",
+                )
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=415, detail="Uploaded Office document is corrupted.") from exc
 
 
 @router.post("/upload", response_model=DocumentUploadResponse, status_code=status.HTTP_202_ACCEPTED)
@@ -30,68 +76,108 @@ async def upload_document(
     if not file.filename:
         raise HTTPException(status_code=400, detail="File must have a filename")
 
+    display_filename = _safe_display_filename(file.filename)
     try:
-        doc_type = doc_type_from_extension(file.filename)
+        doc_type = doc_type_from_extension(display_filename)
     except ParsingError as exc:
         raise HTTPException(
             status_code=400,
             detail=f"{exc}. Allowed types: {', '.join(settings.ALLOWED_EXTENSIONS)}",
         ) from exc
 
-    contents = await file.read()
-    size_mb = len(contents) / (1024 * 1024)
-    if size_mb > settings.MAX_UPLOAD_MB:
-        raise HTTPException(status_code=413, detail=f"File exceeds {settings.MAX_UPLOAD_MB}MB limit")
-
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     document_id = uuid.uuid4()
-    stored_name = f"{document_id}_{file.filename}"
+    # The disk path is generated exclusively from a UUID and a known extension.
+    stored_name = f"{document_id}.{doc_type.value}"
     storage_path = os.path.join(settings.UPLOAD_DIR, stored_name)
+    bytes_written = 0
 
-    with open(storage_path, "wb") as f:
-        f.write(contents)
+    try:
+        with open(storage_path, "wb") as destination:
+            while chunk := await file.read(_UPLOAD_CHUNK_BYTES):
+                bytes_written += len(chunk)
+                if bytes_written > settings.MAX_UPLOAD_MB * 1024 * 1024:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File exceeds {settings.MAX_UPLOAD_MB}MB limit",
+                    )
+                destination.write(chunk)
 
-    document = Document(
-        id=document_id,
-        owner_id=current_user.id,
-        filename=file.filename,
-        storage_path=storage_path,
-        doc_type=doc_type,
-        status=DocumentStatus.PENDING,
-        size_bytes=len(contents),
-    )
-    db.add(document)
-    await db.commit()
+        if bytes_written == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
-    # Fire-and-forget: the API returns immediately (202 Accepted) while the
-    # Celery worker does the actual parsing/embedding in the background --
-    # this is what keeps large-file uploads from blocking the API process.
-    ingest_document_task.delay(str(document_id))
-    logger.info("document_upload_queued", document_id=str(document_id), filename=file.filename)
+        _validate_document_file(storage_path, doc_type)
 
-    return DocumentUploadResponse(document_id=document_id, filename=file.filename, status=DocumentStatus.PENDING)
+        document = Document(
+            id=document_id,
+            owner_id=current_user.id,
+            filename=display_filename,
+            storage_path=storage_path,
+            doc_type=doc_type,
+            status=DocumentStatus.PENDING,
+            size_bytes=bytes_written,
+        )
+        db.add(document)
+        await db.commit()
+
+        try:
+            ingest_document_task.delay(str(document_id))
+        except Exception as exc:
+            document.status = DocumentStatus.FAILED
+            document.error_message = "Ingestion worker could not be reached."
+            await db.commit()
+            logger.error("document_ingestion_enqueue_failed", document_id=str(document_id), error=str(exc))
+            raise HTTPException(
+                status_code=503,
+                detail="Document was stored but could not be queued for ingestion.",
+            ) from exc
+
+        logger.info(
+            "document_upload_queued",
+            document_id=str(document_id),
+            filename=display_filename,
+        )
+        return DocumentUploadResponse(
+            document_id=document_id,
+            filename=display_filename,
+            status=DocumentStatus.PENDING,
+        )
+    except Exception:
+        if os.path.exists(storage_path):
+            # Preserve a stored document only when its database record was
+            # committed and the queue failure was recorded for operator recovery.
+            persisted = await db.get(Document, document_id)
+            if persisted is None:
+                os.remove(storage_path)
+        raise
+    finally:
+        await file.close()
 
 
 @router.get("", response_model=DocumentListResponse)
 async def list_documents(
     status_filter: DocumentStatus | None = Query(default=None, alias="status"),
-    limit: int = Query(default=50, le=200),
+    limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DocumentListResponse:
-    stmt = select(Document).where(Document.owner_id == current_user.id)
-    count_stmt = select(func.count()).select_from(Document).where(Document.owner_id == current_user.id)
+    statement = select(Document).where(Document.owner_id == current_user.id)
+    count_statement = (
+        select(func.count()).select_from(Document).where(Document.owner_id == current_user.id)
+    )
 
     if status_filter is not None:
-        stmt = stmt.where(Document.status == status_filter)
-        count_stmt = count_stmt.where(Document.status == status_filter)
+        statement = statement.where(Document.status == status_filter)
+        count_statement = count_statement.where(Document.status == status_filter)
 
-    total = (await db.execute(count_stmt)).scalar_one()
-    result = await db.execute(stmt.order_by(Document.created_at.desc()).limit(limit).offset(offset))
+    total = (await db.execute(count_statement)).scalar_one()
+    result = await db.execute(
+        statement.order_by(Document.created_at.desc()).limit(limit).offset(offset)
+    )
     items = result.scalars().all()
 
-    return DocumentListResponse(total=total, items=[DocumentOut.model_validate(d) for d in items])
+    return DocumentListResponse(total=total, items=[DocumentOut.model_validate(item) for item in items])
 
 
 @router.get("/{document_id}", response_model=DocumentOut)
@@ -122,9 +208,9 @@ async def delete_document(
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    await delete_document_vectors(document_id)  # remove from Qdrant first (idempotent if already gone)
+    await delete_document_vectors(document_id)
     if os.path.exists(document.storage_path):
         os.remove(document.storage_path)
 
-    await db.delete(document)  # cascades to chunks
+    await db.delete(document)
     await db.commit()
