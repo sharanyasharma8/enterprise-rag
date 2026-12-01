@@ -115,8 +115,12 @@ class Settings(BaseSettings):
                 raise ValueError("Production POSTGRES_PASSWORD must not use the example value.")
             if not self.OPENAI_API_KEY:
                 raise ValueError("OPENAI_API_KEY must be set in production.")
-            if not self.CORS_ALLOWED_ORIGINS or "*" in self.CORS_ALLOWED_ORIGINS:
-                raise ValueError("Production CORS_ALLOWED_ORIGINS must be an explicit allowlist.")
+            if (
+                not self.CORS_ALLOWED_ORIGINS
+                or "*" in self.CORS_ALLOWED_ORIGINS
+                or any(origin.startswith(("http://localhost", "http://127.0.0.1")) for origin in self.CORS_ALLOWED_ORIGINS)
+            ):
+                raise ValueError("Production CORS_ALLOWED_ORIGINS must be an explicit non-local allowlist.")
         return self
 
 
