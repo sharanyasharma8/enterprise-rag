@@ -40,10 +40,12 @@ async def hybrid_retrieve(
     page_number: int | None = None,
     section_title: str | None = None,
     top_k: int | None = None,
+    query_vector: list[float] | None = None,
 ) -> list[RetrievedChunk]:
     """Apply the same metadata constraints to both retrieval legs before RRF."""
     top_k = top_k or settings.RETRIEVAL_TOP_K
-    query_vector = await embed_query(query)
+    if query_vector is None:
+        query_vector = await embed_query(query)
 
     vector_hits = await vector_search(
         query_vector=query_vector,
