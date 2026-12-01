@@ -54,8 +54,7 @@ def _validate_document_file(path: str, doc_type: DocumentType) -> None:
 
     try:
         with zipfile.ZipFile(path) as archive:
-            members = archive.infolist()
-            expanded_size = sum(member.file_size for member in members)
+            expanded_size = sum(member.file_size for member in archive.infolist())
             if expanded_size > _MAX_EXPANDED_UPLOAD_BYTES:
                 raise HTTPException(status_code=413, detail="Expanded document exceeds the processing size limit.")
             required_member = _REQUIRED_PACKAGE_FILES[doc_type]
@@ -86,9 +85,8 @@ async def upload_document(
             detail=f"{exc}. Allowed types: {', '.join(settings.ALLOWED_EXTENSIONS)}",
         ) from exc
 
-    # S3-backed deployments stage the incoming file in /tmp before moving it
-    # to shared object storage. API and Celery workers never depend on a shared
-    # Render filesystem disk.
+    # Render services have separate filesystems. In S3 mode the API stages
+    # uploads in /tmp, then stores them in the shared object bucket.
     upload_root = (
         settings.UPLOAD_DIR
         if settings.STORAGE_BACKEND == "local"
@@ -96,9 +94,8 @@ async def upload_document(
     )
     os.makedirs(upload_root, exist_ok=True)
     document_id = uuid.uuid4()
-    stored_name = f"{document_id}.{doc_type.value}"
-    local_path = os.path.join(upload_root, stored_name)
-    durable_local_path: str | None = None
+    local_path = os.path.join(upload_root, f"{document_id}.{doc_type.value}")
+    durable_storage_path: str | None = None
     bytes_written = 0
 
     try:
@@ -116,12 +113,13 @@ async def upload_document(
             raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
         _validate_document_file(local_path, doc_type)
+        durable_storage_path = await persist_upload(local_path, str(document_id), doc_type.value)
 
         document = Document(
             id=document_id,
             owner_id=current_user.id,
             filename=display_filename,
-            local_path=local_path,
+            storage_path=durable_storage_path,
             doc_type=doc_type,
             status=DocumentStatus.PENDING,
             size_bytes=bytes_written,
@@ -138,7 +136,11 @@ async def upload_document(
             document.status = DocumentStatus.FAILED
             document.error_message = "Ingestion worker could not be reached."
             await db.commit()
-            logger.error("document_ingestion_enqueue_failed", document_id=str(document_id), error=str(exc))
+            logger.error(
+                "document_ingestion_enqueue_failed",
+                document_id=str(document_id),
+                error=str(exc),
+            )
             raise HTTPException(
                 status_code=503,
                 detail="Document was stored but could not be queued for ingestion.",
@@ -222,9 +224,16 @@ async def delete_document(
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    storage_path = document.storage_path
     await delete_document_vectors(document_id)
-    if os.path.exists(document.local_path):
-        os.remove(document.local_path)
-
     await db.delete(document)
     await db.commit()
+
+    try:
+        await delete_stored_document(storage_path)
+    except Exception as exc:
+        logger.error(
+            "document_storage_delete_failed",
+            document_id=str(document_id),
+            error=str(exc),
+        )
