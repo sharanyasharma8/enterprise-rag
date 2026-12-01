@@ -1,14 +1,8 @@
 """
-Hybrid retrieval: run dense (Qdrant) and sparse/keyword (Postgres full-text)
+Hybrid retrieval: run dense (Qdrant) and sparse (Postgres full-text)
 search in parallel, then merge with Reciprocal Rank Fusion (RRF).
-
-Why RRF instead of a weighted score blend: vector cosine similarity and
-Postgres ts_rank live on completely different, non-comparable scales, so
-averaging raw scores is misleading. RRF only uses each result's *rank*
-within its own list, which sidesteps the scale problem entirely and is the
-standard approach used by e.g. Elasticsearch's hybrid search and most
-production RAG systems.
 """
+
 import uuid
 from dataclasses import dataclass
 
@@ -20,8 +14,7 @@ from app.retrieval.keyword_search import keyword_search
 from app.retrieval.vector_store import vector_search
 
 settings = get_settings()
-
-_RRF_K = 60  # standard smoothing constant from the original RRF paper
+_RRF_K = 60
 
 
 @dataclass
@@ -45,10 +38,11 @@ async def hybrid_retrieve(
     document_ids: list[uuid.UUID] | None = None,
     doc_types: list[str] | None = None,
     page_number: int | None = None,
+    section_title: str | None = None,
     top_k: int | None = None,
 ) -> list[RetrievedChunk]:
+    """Apply the same metadata constraints to both retrieval legs before RRF."""
     top_k = top_k or settings.RETRIEVAL_TOP_K
-
     query_vector = await embed_query(query)
 
     vector_hits = await vector_search(
@@ -58,8 +52,18 @@ async def hybrid_retrieve(
         document_ids=document_ids,
         doc_types=doc_types,
         page_number=page_number,
+        section_title=section_title,
     )
-    keyword_hits = await keyword_search(db, query=query, owner_id=owner_id, limit=top_k, document_ids=document_ids)
+    keyword_hits = await keyword_search(
+        db,
+        query=query,
+        owner_id=owner_id,
+        limit=top_k,
+        document_ids=document_ids,
+        doc_types=doc_types,
+        page_number=page_number,
+        section_title=section_title,
+    )
 
     fused: dict[str, RetrievedChunk] = {}
     scores: dict[str, float] = {}
@@ -103,5 +107,5 @@ async def hybrid_retrieve(
     for cid, chunk in fused.items():
         chunk.fused_score = scores[cid]
 
-    ranked = sorted(fused.values(), key=lambda c: c.fused_score, reverse=True)
+    ranked = sorted(fused.values(), key=lambda chunk: chunk.fused_score, reverse=True)
     return ranked[:top_k]
