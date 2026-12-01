@@ -29,3 +29,8 @@ async def embed_texts(texts: list[str]) -> list[list[float]]:
 async def embed_query(text: str) -> list[float]:
     vectors = await _embed_batch([text])
     return vectors[0]
+
+
+async def close_embedding_client() -> None:
+    """Close the process-wide OpenAI async client during worker shutdown."""
+    await _client.close()
