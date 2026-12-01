@@ -14,7 +14,10 @@ from app.api.routes_health import router as health_router
 from app.config import get_settings
 from app.ingestion.parsers.base import ParsingError
 from app.logging_conf import configure_logging, get_logger
-from app.retrieval.vector_store import ensure_collection
+from app.retrieval.vector_store import close_qdrant_client, ensure_collection
+from app.chat.memory import close_redis_client
+from app.db.session import engine
+from app.storage.documents import close_storage_client
 
 settings = get_settings()
 configure_logging()
@@ -77,6 +80,16 @@ async def on_startup() -> None:
     logger.info("app_starting", env=settings.ENV)
     await ensure_collection()
     logger.info("app_ready")
+
+
+@app.on_event("shutdown")
+async def on_shutdown() -> None:
+    """Close process-wide clients and connection pools during Render shutdown."""
+    await close_redis_client()
+    await close_qdrant_client()
+    await close_storage_client()
+    await engine.dispose()
+    logger.info("app_shutdown_complete")
 
 
 Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
