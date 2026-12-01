@@ -15,11 +15,9 @@ reranking, grounded generation with inline citations, streaming responses, and p
 conversation memory — all wired together with the observability and async-processing patterns
 a production system needs.
 
-It is **not** a hardened, security-audited, multi-tenant SaaS product. Rate limiting, audit
-logging, RBAC beyond "admin vs. user", and horizontal-scaling concerns (e.g. distributed file
-storage instead of a local volume) are called out as follow-up work in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#known-limitations--follow-up-work) rather than
-implemented, to keep the scope honest and explainable.
+It is **not** a security-audited, multi-tenant SaaS product. Rate limiting, fine-grained RBAC,
+formal security review and operational alerting remain follow-up work. It supports local Docker
+Compose storage and S3-compatible object storage for separately scaled API/worker deployments.
 
 ## Features
 
@@ -37,13 +35,18 @@ implemented, to keep the scope honest and explainable.
   and a snippet.
 - **Token-by-token streaming** via Server-Sent Events.
 - **Persistent, multi-session conversation memory** in Redis (with Postgres as the permanent
-  record of every chat turn).
+  record of every chat turn) and a Postgres fallback when the cache is empty or unavailable.
+- **Shared document storage** — local filesystem for Compose, or S3-compatible object storage
+  for independently deployed API and worker services.
 - **Fully asynchronous ingestion** — uploads return `202 Accepted` immediately; a Celery worker
   does the parsing/embedding/indexing in the background.
 - **Observability** — structured JSON logs with per-request IDs, Prometheus metrics for
   retrieval/rerank/LLM latency, and a `/metrics` endpoint.
 - **JWT authentication**, document management, and chat REST APIs.
-- **Runs entirely via Docker Compose.**
+- **Deployment targets** — Docker Compose for local development and a Render Blueprint for
+  managed Postgres, Key Value, API, worker, Qdrant Cloud and S3-compatible storage.
+- **RAG evaluation** — a labelled multi-format corpus and a live runner comparing vector,
+  keyword, hybrid and reranked retrieval, citations, answer coverage, latency and token usage.
 
 ## Quickstart
 
@@ -111,6 +114,8 @@ enterprise-rag/
 │   │   ├── ingestion/          # parsers, chunking, Celery pipeline
 │   │   ├── models/              # SQLAlchemy ORM models
 │   │   ├── retrieval/            # embeddings, vector store, keyword search, hybrid + reranker
+│   │   ├── storage/               # local and S3-compatible document storage
+│   │   ├── evaluation/            # metrics, synthetic corpus and labelled questions
 │   │   ├── schemas/                # Pydantic request/response models
 │   │   ├── config.py, main.py, logging_conf.py, metrics.py
 │   ├── alembic/                     # DB migrations
@@ -118,67 +123,62 @@ enterprise-rag/
 │   │   ├── unit/                      # fully offline, mocked
 │   │   └── integration/                # app-wiring tests (offline) + full-stack tests (gated, live)
 │   ├── Dockerfile, requirements*.txt
+├── evaluation/                              # live evaluation runner and JSON output (reports ignored)
 ├── docs/                                  # architecture, API reference, deployment guide
 ├── examples/                                # example API requests
 ├── sample_documents/                          # one sample PDF/DOCX/PPTX/XLSX for demoing ingestion
 ├── scripts/                                     # sample document generator
-├── docker-compose.yml, .env.example
+├── docker-compose.yml, render.yaml, .env.example
 ```
 
 ## Testing
 
+### Continuous integration
+
+GitHub Actions starts disposable PostgreSQL 16, Redis 7 and Qdrant services and runs:
+
 ```bash
 cd backend
-pip install -r requirements-dev.txt
-pytest tests/ --ignore=tests/integration/test_full_stack.py -v
+pytest tests/ --ignore=tests/integration/test_full_stack.py -v --cov=app
+ruff check app/ evaluation/ tests/
 ```
 
-This runs **41 tests**, all offline (no Docker, no network, no live API key required):
+The service-backed tests cover Postgres full-text search, tenant/metadata filtering in Qdrant,
+existing-collection payload-index upgrades, local/S3 storage behavior, Render configuration,
+parsers, chunking, authentication, memory fallback, citation handling and retrieval metrics.
+The workflow also compiles the Python modules and emits coverage output. The exact latest test
+counts and results are available in the GitHub Actions run linked from the repository's Checks tab.
 
-- `tests/unit/` — parsers (against generated sample files), chunking, hybrid-retrieval RRF
-  fusion and metadata-filter propagation, reranker fallback behavior, citation extraction,
-  Redis memory and Postgres fallback, upload filename/package validation, and JWT/password security.
-- `tests/integration/test_app_wiring.py` — confirms the FastAPI app assembles correctly (every
-  router registers, the OpenAPI schema generates, auth-gating works) without needing a live
-  database.
+### Live end-to-end validation
 
-A separate, more expensive suite exercises the **real** stack end-to-end (upload → async
-ingestion → hybrid retrieval → reranking → grounded streaming chat → citation verification):
+A separate suite exercises the full deployment path (register → upload → async worker ingestion
+→ hybrid retrieval → reranking → generated answer → citation verification). It requires the full
+Compose stack and a real OpenAI key, so it is intentionally not run on every CI push:
 
 ```bash
 docker compose up -d
+cd backend
 RUN_INTEGRATION_TESTS=1 pytest tests/integration/test_full_stack.py -v
 ```
 
-This is gated behind an env var (rather than run by default) because it needs live
-Postgres/Redis/Qdrant and a billable OpenAI key — not something that should fire on every commit
-in an unrelated environment, but exactly what you'd wire into a CI job that spins up
-`docker compose` first.
+### RAG quality evaluation
 
-Also included: `ruff` for linting (`ruff check app/ tests/`) — the codebase passes with zero
-warnings using the project's `ruff.toml`.
+The fixed evaluation dataset has 20 questions across PDF, DOCX, PPTX and XLSX. It compares
+vector-only, keyword-only, hybrid and reranked retrieval using HitRate@5, MRR@5 and nDCG@5, and
+reports citation precision/recall, required-answer-term coverage, p95 latency and provider-reported
+token usage. An optional LLM judge adds a secondary faithfulness signal:
 
-### Verified against a real PostgreSQL instance
+```bash
+cd backend
+python -m evaluation.run --api-base-url "https://YOUR-API.onrender.com/api/v1" --enable-llm-judge
+```
 
-Beyond the offline test suite, the Alembic migration, the ORM models, and the ingestion pipeline
-were additionally exercised against a **real, running PostgreSQL 16** instance (not mocked) —
-`backend/scripts/verify_against_live_postgres.py` and
-`backend/scripts/verify_ingestion_pipeline.py` are the scripts used for this and are kept in the
-repo as reusable smoke tests. This caught two real bugs that mocked tests couldn't have:
+The benchmark makes live OpenAI calls and writes a local JSON report to
+`backend/evaluation/reports/`. Run it deliberately; it is not part of normal CI. Cost estimates
+are emitted only when current per-million-token prices are supplied through the optional
+`OPENAI_*_PRICE_PER_1M_USD` settings. They exclude embeddings performed by the separate ingestion
+worker and optional judge calls.
 
-1. **A migration bug**: the initial schema migration created Postgres enum types explicitly
-   *and* implicitly (via `create_table`'s automatic enum-creation), causing a `DuplicateObject`
-   error on the very first `docker compose up`. Fixed by setting `create_type=False` on the enum
-   columns since the migration already creates the types itself.
-2. **An ORM serialization bug**: SQLAlchemy's `Enum` column type serializes Python enum members
-   using their `.name` (`"PDF"`) by default, not their `.value` (`"pdf"`) — which didn't match
-   the lowercase values in the actual Postgres enum, so **every document upload would have failed**
-   with `invalid input value for enum document_type: "PDF"`. Fixed with a `values_callable` on
-   all three enum columns (`app/models/models.py`).
-
-Both are exactly the kind of bug that only surfaces against a real database engine enforcing
-real constraints — which is why those two verification scripts exist and are kept in the repo
-rather than deleted after use.
 
 ## Configuration
 
