@@ -21,8 +21,10 @@ settings = get_settings()
 _redis: redis.Redis | None = None
 
 
-def get_redis() -> redis.Redis:
+def get_redis() -> redis.Redis | None:
     global _redis
+    if not settings.REDIS_ENABLED:
+        return None
     if _redis is None:
         _redis = redis.from_url(settings.REDIS_URL, decode_responses=True)
     return _redis
@@ -39,7 +41,7 @@ async def append_turn(session_id: uuid.UUID, role: str, content: str) -> None:
 
 async def append_turns(session_id: uuid.UUID, turns: list[dict]) -> None:
     """Atomically append a complete turn batch so the cache cannot split a pair."""
-    if not turns:
+    if not turns or not settings.REDIS_ENABLED:
         return
     try:
         client = get_redis()
@@ -59,11 +61,12 @@ async def get_history(
 ) -> list[dict]:
     """Read hot history, falling back to Postgres when cache is empty or offline."""
     cached_history: list[dict] = []
-    try:
-        raw = await get_redis().lrange(_key(session_id), 0, -1)
-        cached_history = [json.loads(item) for item in raw]
-    except (RedisError, json.JSONDecodeError, TypeError):
-        cached_history = []
+    if settings.REDIS_ENABLED:
+        try:
+            raw = await get_redis().lrange(_key(session_id), 0, -1)
+            cached_history = [json.loads(item) for item in raw]
+        except (RedisError, json.JSONDecodeError, TypeError):
+            cached_history = []
 
     if cached_history:
         return cached_history
@@ -80,7 +83,7 @@ async def get_history(
     messages = list(reversed(result.scalars().all()))
     history = [{"role": message.role.value, "content": message.content} for message in messages]
 
-    if history:
+    if history and settings.REDIS_ENABLED:
         try:
             client = get_redis()
             key = _key(session_id)
@@ -96,6 +99,8 @@ async def get_history(
 
 
 async def clear_session(session_id: uuid.UUID) -> None:
+    if not settings.REDIS_ENABLED:
+        return
     try:
         await get_redis().delete(_key(session_id))
     except RedisError:

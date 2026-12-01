@@ -38,15 +38,16 @@ async def readiness(db: AsyncSession = Depends(get_db)) -> dict:
         logger.error("readiness_dependency_failed", dependency="postgres", error=str(exc))
         checks["postgres"] = "error"
 
-    redis_client = redis.from_url(settings.REDIS_URL)
-    try:
-        await redis_client.ping()
-        checks["redis"] = "ok"
-    except Exception as exc:
-        logger.error("readiness_dependency_failed", dependency="redis", error=str(exc))
-        checks["redis"] = "error"
-    finally:
-        await redis_client.aclose()
+    if settings.REDIS_ENABLED:
+        redis_client = redis.from_url(settings.REDIS_URL)
+        try:
+            await redis_client.ping()
+            checks["redis"] = "ok"
+        except Exception as exc:
+            logger.error("readiness_dependency_failed", dependency="redis", error=str(exc))
+            checks["redis"] = "error"
+        finally:
+            await redis_client.aclose()
 
     try:
         await get_qdrant_client().get_collections()

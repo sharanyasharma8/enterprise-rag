@@ -80,116 +80,63 @@ See [.env.example](../.env.example) for the full, commented list. The ones most 
 
 ---
 
-## Render deployment (managed production services)
+## Render deployment (free-tier demo)
 
-The repository includes a Render Blueprint at [`render.yaml`](../render.yaml). It defines:
+The repository's [render.yaml](../render.yaml) is a **free-tier demo Blueprint**, not a production topology. It creates only one Free FastAPI web service and one Free PostgreSQL database. It does not create a worker, Key Value/Redis, paid compute, persistent disk, or object-storage bucket.
 
-- **Web service:** FastAPI API, 1 CPU / 2 GB RAM, readiness check at `/api/v1/health/ready`.
-- **Background worker:** Celery ingestion worker, 0.5 CPU / 512 MB RAM, one concurrent ingestion task.
-- **Managed PostgreSQL:** Render Postgres, 0.5 CPU / 1 GB.
-- **Managed Key Value:** Render's Redis-compatible service, 256 MB, private network access and journal/snapshot persistence.
-- **External Qdrant Cloud:** managed vector database, accessed with its HTTPS URL and API key.
-- **External S3-compatible object storage:** shared file storage for the API and worker, such as Cloudflare R2 or AWS S3.
+For this profile:
+- Upload ingestion runs as a FastAPI background task in the API process. Docker Compose and production settings retain the Celery worker path.
+- Chat history uses PostgreSQL directly; Redis is disabled because it is only an optional cache.
+- Source files are stored under /tmp on Render's ephemeral filesystem. Re-upload files after service restarts/redeploys if needed; parsed chunks and vectors are stored separately in Postgres and Qdrant.
+- The cross-encoder reranker is disabled to reduce memory use.
+- The in-process background task is not a durable queue. A restart during ingestion can interrupt it; check document status and re-upload any pending/failed document.
 
-The API and worker are separate Render services with separate filesystems. **Do not switch production uploads to local storage or rely on a Render persistent disk being shared between services.** Set `STORAGE_BACKEND=s3`; both services use the same bucket and server-generated object keys. Local Docker Compose keeps `STORAGE_BACKEND=local`.
+### External credentials and costs
 
-### 1. Prepare the external resources
+Create a Qdrant Cloud Free cluster and obtain its HTTPS URL and API key. Its current Free plan provides 0.5 vCPU, 1 GB RAM and 4 GB disk; free clusters may be suspended after one week unused and deleted after four weeks inactive. This is for prototypes, not production.
 
-Before creating the Blueprint, create:
+An OpenAI API key is required for chat and embeddings. **OpenAI API usage is billed separately and is not made free by this Render Blueprint.** Set a provider spending limit before testing. Qdrant also has its own account and free-tier limits; review its pricing page before creating a cluster.
 
-1. An OpenAI API key with access to the configured chat and embedding models.
-2. A Qdrant Cloud cluster. Create or note its HTTPS cluster URL and API key. Use a vector size of **1536** for `text-embedding-3-small`.
-3. A private S3-compatible bucket. Cloudflare R2 is supported; its endpoint normally has the form `https://<account-id>.r2.cloudflarestorage.com`. Create an access key scoped to this bucket.
+Keep all keys private. Do not put them in Git, a Docker image, a public issue, or a frontend bundle.
 
-Keep these values private. Do not put them in Git, a Docker image, or a public issue.
-
-### 2. Create the Render resources from the Blueprint
+### Apply the free Blueprint
 
 1. Connect your GitHub account to Render.
-2. In the Render Dashboard, choose **New → Blueprint**.
-3. Select `sharanyasharma8/enterprise-rag`, branch `master`, and the repository-root `render.yaml`.
-4. Review the resources and plans before applying the Blueprint. The API and worker are paid compute services; the Blueprint also provisions managed Postgres and Key Value in Singapore.
-5. Wait for the managed Postgres and Key Value resources to become available.
+2. Choose New → Blueprint in the Render Dashboard.
+3. Select sharanyasharma8/enterprise-rag, branch master, and the repository-root render.yaml.
+4. Verify that the plan for every resource says Free. There must be only the web service and Postgres database; do not add a worker, paid database, Key Value, disk or paid compute.
+5. Apply the Blueprint. The API startup command runs alembic upgrade head before starting Uvicorn.
 
-The Blueprint wires the internal database and Redis-compatible connection strings into both services. It runs `alembic upgrade head` as the API's pre-deploy command before the new API instance starts.
+Set these environment variables on enterprise-rag-api:
+- OPENAI_API_KEY: your OpenAI API key (separately billable)
+- QDRANT_URL: your Qdrant Cloud HTTPS URL
+- QDRANT_API_KEY: your Qdrant Cloud API key
 
-### 3. Add external credentials to BOTH services
+The Blueprint generates the JWT secret and wires the Postgres connection. Do not replace the generated secret with an example value. If a browser frontend calls the API, set CORS_ALLOWED_ORIGINS to a JSON array of exact HTTPS origins.
 
-The Blueprint marks external credentials as `sync: false`. Add the values in the Environment tab of **both** `enterprise-rag-api` and `enterprise-rag-worker`:
+### Verify the demo
 
-| Variable | Value |
-|---|---|
-| `OPENAI_API_KEY` | Your OpenAI API key |
-| `QDRANT_URL` | Your Qdrant Cloud HTTPS cluster URL |
-| `QDRANT_API_KEY` | Your Qdrant Cloud API key |
-| `S3_BUCKET` | Private bucket name |
-| `S3_ENDPOINT_URL` | S3 endpoint; for R2 use your account endpoint |
-| `S3_ACCESS_KEY_ID` | Bucket-scoped access key |
-| `S3_SECRET_ACCESS_KEY` | Matching secret key |
+Open https://<your-api-service>.onrender.com/docs and test:
+1. GET /api/v1/health returns {"status":"ok"}.
+2. GET /api/v1/health/ready reports Postgres and Qdrant as ok (Redis is intentionally not checked).
+3. Register a demo user and upload a small PDF, DOCX, PPTX or XLSX file.
+4. Poll GET /api/v1/documents/{id} until status is completed.
+5. Ask a question that is answered in the uploaded file and inspect the citations.
 
-The Blueprint sets `STORAGE_BACKEND=s3`, `S3_REGION=auto`, and `QDRANT_VECTOR_SIZE=1536`. For AWS S3, set `S3_REGION` to the bucket's actual region and leave `S3_ENDPOINT_URL` blank. For Cloudflare R2, keep `S3_REGION=auto` and set the account endpoint.
+The free web service sleeps after inactivity, so the first request can be slow. It has no Shell access; run the evaluation runner locally using the database's external connection URL plus Qdrant/OpenAI credentials.
 
-If a browser-based frontend will call the API, set `CORS_ALLOWED_ORIGINS` on the API to a JSON array of exact HTTPS origins, for example `["https://your-frontend.example"]`. Do not use `*`. The worker does not need browser CORS permissions.
+### Free-tier lifecycle limits
 
-Optional usage-cost reporting rates can be configured with `OPENAI_EMBEDDING_PRICE_PER_1M_USD`, `OPENAI_INPUT_PRICE_PER_1M_USD`, and `OPENAI_OUTPUT_PRICE_PER_1M_USD`. Enter the current prices for your account/model; the application intentionally does not hard-code volatile provider prices.
+- Render Free web instances have 512 MB RAM, 750 free instance-hours per workspace per month, no persistent disk, no Shell/SSH and no one-off jobs. They may spin down after 15 minutes without inbound traffic and may restart at any time.
+- Render Free Postgres is limited to 1 GB, has no backups and expires 30 days after creation. Export data before expiry; after the 14-day grace period Render deletes the database.
+- Qdrant Cloud Free clusters can be suspended/deleted after inactivity as described above.
+- OpenAI API usage remains a separate charge. Render outbound bandwidth and build-pipeline limits also apply.
 
-### 4. Verify the live deployment
+This is a low-volume portfolio demo only. Do not store important, sensitive or irreplaceable documents here.
 
-After both the web service and worker have deployed:
+### Production architecture (not provisioned by this free Blueprint)
 
-```bash
-export API_BASE_URL="https://<your-api-service>.onrender.com/api/v1"
-
-curl -fsS "$API_BASE_URL/health"
-curl -fsS "$API_BASE_URL/health/ready"
-```
-
-Readiness should report `postgres`, `redis`, and `qdrant` as `ok`. Then:
-
-1. Open `https://<your-api-service>.onrender.com/docs`.
-2. Register a test user and upload one PDF, DOCX, PPTX and XLSX document.
-3. Confirm each upload reaches `completed` using `GET /api/v1/documents/{id}`.
-4. Ask questions whose answers are present in those documents and inspect the returned citations.
-5. Check the worker logs for successful ingestion and the API `/metrics` endpoint for retrieval, token and request metrics.
-
-Do not mark the deployment complete until the worker has processed a real file from the shared bucket and a chat request has retrieved it from Qdrant/Postgres.
-
-### 5. Run the RAG evaluation benchmark
-
-The repository includes a fixed 20-question labelled dataset and synthetic PDF/DOCX/PPTX/XLSX corpus. The runner uploads test documents through the deployed API, but it also opens direct PostgreSQL and Qdrant clients to compare retrieval modes. **Run it from the deployed API service's Render Shell** so it automatically uses the same private database URL, Qdrant credentials and OpenAI key as the deployed application.
-
-From the Render Dashboard, open the paid `enterprise-rag-api` service and start its **Shell** session. Then run:
-
-```bash
-cd /app
-python -m evaluation.run --api-base-url "https://<your-api-service>.onrender.com/api/v1" --enable-llm-judge
-```
-
-The shell uses the service's configured environment, so the benchmark reads the same Postgres and Qdrant data that the worker populated. The Docker image includes the benchmark's PDF-generation dependency. The JSON report is written under `/app/evaluation/reports/`; copy it from the shell before the next deploy or instance restart because the application filesystem is ephemeral.
-
-Alternatively, run the evaluator from your own machine. Install `requirements-dev.txt`, then set `RENDER_DATABASE_URL` to the database's **external** connection URL (not the private URL injected into Render), along with `QDRANT_URL`, `QDRANT_API_KEY`, and `OPENAI_API_KEY`. The external Postgres URL must allow connections from your current IP. Keep these values in your local environment or an untracked `.env` file, never in Git. Then run:
-
-```bash
-cd backend
-pip install -r requirements-dev.txt
-export RENDER_DATABASE_URL="<external Render Postgres URL>"
-export QDRANT_URL="https://<your-qdrant-cluster>"
-export QDRANT_API_KEY="<your-qdrant-api-key>"
-export OPENAI_API_KEY="<your-openai-api-key>"
-python -m evaluation.run --api-base-url "https://<your-api-service>.onrender.com/api/v1" --enable-llm-judge
-```
-
-It creates a temporary benchmark user, uploads the four evaluation documents, waits for ingestion, compares vector-only, keyword-only, hybrid and reranked retrieval, measures citation precision/recall and required-answer-term coverage, records provider-reported embedding/chat tokens and latency, and writes a JSON report under `evaluation/reports/`. It deletes the uploaded benchmark documents and temporary benchmark user afterwards unless `--keep-documents` is supplied. If an uploaded document cannot be deleted, it retains the owner record rather than cascading database rows and orphaning vector/object-store data.
-
-The optional LLM judge is a secondary, subjective faithfulness signal, not ground truth. Cost estimates are calculated only when all three `OPENAI_*_PRICE_PER_1M_USD` variables are configured; they exclude document-ingestion embeddings performed in the separate worker and exclude judge calls. Inspect the per-question report rather than changing quality thresholds just to make a run pass.
-
-### Render deployment constraints
-
-- The Render Free tier is not a suitable production topology for this app: background workers are not available on Free compute, and Free Postgres databases expire. Use paid services for a continuous API/worker deployment.
-- Render Key Value uses Redis-compatible connection URLs. The application uses separate logical database numbers for chat memory, Celery broker and Celery results.
-- Qdrant Cloud and S3-compatible object storage are external services; their pricing and retention are separate from Render.
-- The cross-encoder reranker loads in the API process. Its first use can download model weights; allow outbound access to Hugging Face or disable the reranker deliberately if that network path is unavailable.
-- The Blueprint provisions resources in Singapore to keep the application, Postgres and Key Value together. Put Qdrant and object storage in nearby regions where possible.
+For continuous production hosting, use a paid topology with separate API and Celery worker services, durable shared object storage, persistent managed Postgres and Redis/Key Value. Docker Compose and the production settings retain that architecture; this free Blueprint does not provision it.
 
 ## Additional production hardening
 

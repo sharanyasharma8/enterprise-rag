@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "Enterprise AI Knowledge Assistant"
-    ENV: Literal["local", "test", "staging", "production"] = "local"
+    ENV: Literal["local", "test", "staging", "demo", "production"] = "local"
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
 
@@ -68,6 +68,8 @@ class Settings(BaseSettings):
             database=self.POSTGRES_DB,
         ).render_as_string(hide_password=False)
 
+    # Redis is optional. Free Render demo mode reads chat history directly from Postgres.
+    REDIS_ENABLED: bool = True
     # Render Key Value exposes a single Redis-compatible connection string.
     # Local Compose uses three logical Redis databases.
     RENDER_REDIS_URL: str | None = None
@@ -96,6 +98,9 @@ class Settings(BaseSettings):
     @property
     def CELERY_RESULT_BACKEND(self) -> str:
         return self._redis_url_for_db(self.CELERY_RESULT_DB)
+
+    # Free demo ingestion runs in the API process; Compose/production use Celery.
+    INGESTION_MODE: Literal["celery", "inline"] = "celery"
 
     QDRANT_URL: str | None = None
     QDRANT_API_KEY: str | None = None
@@ -152,21 +157,29 @@ class Settings(BaseSettings):
             ):
                 raise ValueError("S3-compatible endpoints require access and secret keys.")
 
-        if self.ENV == "production":
+        if self.ENV in {"production", "demo"}:
+            mode_name = "Production/demo"
             if len(self.JWT_SECRET_KEY.encode("utf-8")) < 32:
-                raise ValueError("Production JWT_SECRET_KEY must contain at least 32 bytes.")
+                raise ValueError(f"{mode_name} JWT_SECRET_KEY must contain at least 32 bytes.")
             if self.JWT_SECRET_KEY == "CHANGE_ME_IN_PRODUCTION":
-                raise ValueError("Production JWT_SECRET_KEY must not use the example value.")
+                raise ValueError(f"{mode_name} JWT_SECRET_KEY must not use the example value.")
             if self.DEBUG:
-                raise ValueError("DEBUG must be false in production.")
-            if self.POSTGRES_PASSWORD == "rag_password" and not self.RENDER_DATABASE_URL:
+                raise ValueError(f"DEBUG must be false in {self.ENV}.")
+            if self.ENV == "production" and self.POSTGRES_PASSWORD == "rag_password" and not self.RENDER_DATABASE_URL:
                 raise ValueError("Production POSTGRES_PASSWORD must not use the example value.")
             if not self.OPENAI_API_KEY:
-                raise ValueError("OPENAI_API_KEY must be set in production.")
+                raise ValueError(f"OPENAI_API_KEY must be set in {self.ENV}.")
             if not self.QDRANT_URL or not self.QDRANT_API_KEY:
-                raise ValueError("QDRANT_URL and QDRANT_API_KEY are required in production.")
-            if self.STORAGE_BACKEND != "s3":
+                raise ValueError(f"QDRANT_URL and QDRANT_API_KEY are required in {self.ENV}.")
+            if self.ENV == "production" and self.STORAGE_BACKEND != "s3":
                 raise ValueError("Production deployments must use shared S3-compatible document storage.")
+            if self.ENV == "demo":
+                if self.INGESTION_MODE != "inline":
+                    raise ValueError("Demo deployments must use INGESTION_MODE=inline.")
+                if self.REDIS_ENABLED:
+                    raise ValueError("Demo deployments must disable Redis with REDIS_ENABLED=false.")
+                if self.STORAGE_BACKEND != "local":
+                    raise ValueError("Demo deployments use ephemeral local storage, not S3.")
             local_origins = ("http://localhost", "http://127.0.0.1")
             has_local_origin = any(
                 origin.startswith(local_origins) for origin in self.CORS_ALLOWED_ORIGINS

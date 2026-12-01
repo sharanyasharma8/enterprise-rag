@@ -1,34 +1,18 @@
-# Render Blueprint for Enterprise RAG.
+# Render Blueprint: free-tier demo profile.
 #
-# Required external resources/secrets:
-# - Qdrant Cloud cluster URL + API key (Render does not provide managed Qdrant)
-# - OpenAI API key
-# - S3-compatible object bucket (for example, Cloudflare R2)
-#
-# API and worker use the same object store. Do not mount separate Render disks:
-# persistent disks are local to a single service and cannot be shared between
-# the API and worker.
-#
-# The default plans below are paid because Render background workers are not
-# available on the Free plan, and Free Postgres expires. See docs/DEPLOYMENT.md.
+# This Blueprint provisions only Render Free resources: one web service and
+# one PostgreSQL database. No paid worker, Key Value, persistent disk, or S3.
+# OpenAI API usage is billed separately; Qdrant Cloud has a separate free tier.
 
 databases:
   - name: enterprise-rag-postgres
     region: singapore
-    plan: 0.5c-1g
+    plan: free
     databaseName: enterprise_rag
     user: enterprise_rag
     ipAllowList: []
 
 services:
-  - type: keyvalue
-    name: enterprise-rag-redis
-    region: singapore
-    plan: 256mb
-    ipAllowList: []
-    maxmemoryPolicy: noeviction
-    persistenceMode: journal-snapshot
-
   - type: web
     name: enterprise-rag-api
     runtime: docker
@@ -36,16 +20,15 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     region: singapore
-    plan: 1c-2g
+    plan: free
     numInstances: 1
     autoDeployTrigger: checksPass
-    preDeployCommand: alembic upgrade head
-    dockerCommand: sh -c 'exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}" --workers 1'
+    # Run migrations before starting; Free web services cannot run one-off jobs.
+    dockerCommand: sh -c 'alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-10000}" --workers 1'
     healthCheckPath: /api/v1/health/ready
-    maxShutdownDelaySeconds: 120
     envVars:
       - key: ENV
-        value: production
+        value: demo
       - key: DEBUG
         value: "false"
       - key: JWT_SECRET_KEY
@@ -54,28 +37,19 @@ services:
         fromDatabase:
           name: enterprise-rag-postgres
           property: connectionString
-      - key: RENDER_REDIS_URL
-        fromService:
-          name: enterprise-rag-redis
-          type: keyvalue
-          property: connectionString
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: INGESTION_MODE
+        value: inline
+      - key: STORAGE_BACKEND
+        value: local
+      - key: UPLOAD_DIR
+        value: /tmp/enterprise-rag-uploads
       - key: QDRANT_URL
         sync: false
       - key: QDRANT_API_KEY
         sync: false
       - key: OPENAI_API_KEY
-        sync: false
-      - key: STORAGE_BACKEND
-        value: s3
-      - key: S3_BUCKET
-        sync: false
-      - key: S3_ENDPOINT_URL
-        sync: false
-      - key: S3_REGION
-        value: auto
-      - key: S3_ACCESS_KEY_ID
-        sync: false
-      - key: S3_SECRET_ACCESS_KEY
         sync: false
       - key: CORS_ALLOWED_ORIGINS
         value: "[]"
@@ -88,66 +62,8 @@ services:
       - key: QDRANT_VECTOR_SIZE
         value: "1536"
       - key: MAX_UPLOAD_MB
-        value: "50"
+        value: "10"
       - key: RERANKER_ENABLED
-        value: "true"
-      - key: LOG_JSON
-        value: "true"
-
-  - type: worker
-    name: enterprise-rag-worker
-    runtime: docker
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    region: singapore
-    plan: 0.5c-512mb
-    numInstances: 1
-    autoDeployTrigger: checksPass
-    maxShutdownDelaySeconds: 120
-    dockerCommand: sh -c 'exec celery -A app.ingestion.celery_app worker --loglevel=info --concurrency=1 --max-tasks-per-child=25'
-    envVars:
-      - key: ENV
-        value: production
-      - key: DEBUG
         value: "false"
-      - key: JWT_SECRET_KEY
-        fromService:
-          name: enterprise-rag-api
-          type: web
-          envVarKey: JWT_SECRET_KEY
-      - key: RENDER_DATABASE_URL
-        fromDatabase:
-          name: enterprise-rag-postgres
-          property: connectionString
-      - key: RENDER_REDIS_URL
-        fromService:
-          name: enterprise-rag-redis
-          type: keyvalue
-          property: connectionString
-      - key: QDRANT_URL
-        sync: false
-      - key: QDRANT_API_KEY
-        sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: STORAGE_BACKEND
-        value: s3
-      - key: S3_BUCKET
-        sync: false
-      - key: S3_ENDPOINT_URL
-        sync: false
-      - key: S3_REGION
-        value: auto
-      - key: S3_ACCESS_KEY_ID
-        sync: false
-      - key: S3_SECRET_ACCESS_KEY
-        sync: false
-      - key: QDRANT_COLLECTION
-        value: knowledge_base
-      - key: QDRANT_VECTOR_SIZE
-        value: "1536"
-      - key: MAX_UPLOAD_MB
-        value: "50"
       - key: LOG_JSON
         value: "true"

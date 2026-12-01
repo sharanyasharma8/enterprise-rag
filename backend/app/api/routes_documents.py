@@ -3,7 +3,7 @@ import tempfile
 import uuid
 import zipfile
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +12,6 @@ from app.config import get_settings
 from app.db.session import get_db
 from app.ingestion.dispatch import doc_type_from_extension
 from app.ingestion.parsers.base import ParsingError
-from app.ingestion.tasks import ingest_document_task
 from app.logging_conf import get_logger
 from app.models.models import Document, DocumentStatus, DocumentType, User
 from app.retrieval.vector_store import delete_document_vectors
@@ -70,6 +69,7 @@ def _validate_document_file(path: str, doc_type: DocumentType) -> None:
 @router.post("/upload", response_model=DocumentUploadResponse, status_code=status.HTTP_202_ACCEPTED)
 async def upload_document(
     file: UploadFile,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DocumentUploadResponse:
@@ -130,27 +130,42 @@ async def upload_document(
         if settings.STORAGE_BACKEND == "s3" and os.path.exists(local_path):
             os.remove(local_path)
 
-        try:
-            ingest_document_task.delay(str(document_id))
-        except Exception as exc:
-            document.status = DocumentStatus.FAILED
-            document.error_message = "Ingestion worker could not be reached."
-            await db.commit()
-            logger.error(
-                "document_ingestion_enqueue_failed",
-                document_id=str(document_id),
-                error=str(exc),
-            )
-            raise HTTPException(
-                status_code=503,
-                detail="Document was stored but could not be queued for ingestion.",
-            ) from exc
+        if settings.INGESTION_MODE == "inline":
+            # Free demo mode has no worker or queue. Process in the API process
+            # after the 202 response; Compose/production retain the Celery worker.
+            from app.ingestion.pipeline import process_document
 
-        logger.info(
-            "document_upload_queued",
-            document_id=str(document_id),
-            filename=display_filename,
-        )
+            background_tasks.add_task(process_document, document_id)
+            logger.info(
+                "document_ingestion_scheduled_inline",
+                document_id=str(document_id),
+                filename=display_filename,
+            )
+        else:
+            # Import Celery lazily so demo mode never requires a broker or worker.
+            from app.ingestion.tasks import ingest_document_task
+
+            try:
+                ingest_document_task.delay(str(document_id))
+            except Exception as exc:
+                document.status = DocumentStatus.FAILED
+                document.error_message = "Ingestion worker could not be reached."
+                await db.commit()
+                logger.error(
+                    "document_ingestion_enqueue_failed",
+                    document_id=str(document_id),
+                    error=str(exc),
+                )
+                raise HTTPException(
+                    status_code=503,
+                    detail="Document was stored but could not be queued for ingestion.",
+                ) from exc
+
+            logger.info(
+                "document_upload_queued",
+                document_id=str(document_id),
+                filename=display_filename,
+            )
         return DocumentUploadResponse(
             document_id=document_id,
             filename=display_filename,

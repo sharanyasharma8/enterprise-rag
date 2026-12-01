@@ -50,3 +50,23 @@ def test_production_rejects_local_cors_origin():
             S3_BUCKET="rag-private",
             CORS_ALLOWED_ORIGINS=["http://localhost:3000"],
         )
+
+
+def test_free_render_demo_uses_inline_ingestion_without_redis_or_s3():
+    settings = Settings(
+        _env_file=None,
+        ENV="demo",
+        DEBUG=False,
+        JWT_SECRET_KEY="d" * 64,
+        OPENAI_API_KEY="test-openai-key",
+        QDRANT_URL="https://cluster.qdrant.io",
+        QDRANT_API_KEY="qdrant-key",
+        RENDER_DATABASE_URL="postgresql://rag:secret@db.internal:5432/rag",
+        REDIS_ENABLED=False,
+        INGESTION_MODE="inline",
+        STORAGE_BACKEND="local",
+    )
+
+    assert settings.INGESTION_MODE == "inline"
+    assert settings.REDIS_ENABLED is False
+    assert settings.STORAGE_BACKEND == "local"

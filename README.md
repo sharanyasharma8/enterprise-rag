@@ -199,6 +199,19 @@ Full endpoint-by-endpoint documentation, including request/response schemas and 
 format, is in [docs/API.md](docs/API.md). Interactive docs are also served at `/docs` once the
 API is running.
 
+## Research foundations
+
+The architecture follows established work in retrieval-augmented generation and information retrieval. These papers informed the design choices below; this project is a practical application, not a reproduction of the papers' experiments or model training.
+
+- **RAG architecture and grounding:** Lewis et al. (2020), [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401), *NeurIPS 2020*. Introduces generation conditioned on retrieved non-parametric knowledge. This project applies the retrieval-then-generate pattern to user-uploaded enterprise documents and returns source citations.
+- **Hybrid ranking fusion:** Cormack, Clarke and Büttcher (2009), [Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114), *SIGIR 2009*. Motivates the RRF stage that combines independently ranked vector and PostgreSQL full-text results.
+- **Neural passage reranking:** Nogueira and Cho (2019), [Passage Re-ranking with BERT](https://arxiv.org/abs/1901.04085). Motivates a second-stage cross-encoder that scores query/passage pairs after faster candidate retrieval. The app uses a pretrained sentence-transformers cross-encoder; it does not reproduce the paper's training setup.
+- **RAG evaluation dimensions:** Es et al. (2023; revised 2025), [RAGAS: Automated Evaluation of Retrieval Augmented Generation](https://arxiv.org/abs/2309.15217). Highlights that retrieval relevance, context faithfulness and answer quality should be evaluated separately. This project uses a labelled 20-question benchmark, retrieval metrics, citation precision/recall and answer-term coverage; it does **not** claim to implement RAGAS.
+
+### Render free-demo limits
+
+The Render Blueprint is for a small demo, not production. Free Render Postgres expires after 30 days, the web service has no persistent disk and may sleep/restart, and demo ingestion runs inside the API process rather than a durable worker. The demo also requires external Qdrant Cloud credentials and an OpenAI API key; **OpenAI API usage can incur charges independently of Render**. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
