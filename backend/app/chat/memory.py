@@ -33,13 +33,19 @@ def _key(session_id: uuid.UUID) -> str:
 
 
 async def append_turn(session_id: uuid.UUID, role: str, content: str) -> None:
-    """Append to Redis without making the cache a single point of failure."""
+    """Append one turn to the cache without making Redis a point of failure."""
+    await append_turns(session_id, [{"role": role, "content": content}])
+
+
+async def append_turns(session_id: uuid.UUID, turns: list[dict]) -> None:
+    """Atomically append a complete turn batch so the cache cannot split a pair."""
+    if not turns:
+        return
     try:
         client = get_redis()
         key = _key(session_id)
-        payload = json.dumps({"role": role, "content": content})
-        pipe = client.pipeline()
-        pipe.rpush(key, payload)
+        pipe = client.pipeline(transaction=True)
+        pipe.rpush(key, *(json.dumps(turn) for turn in turns))
         pipe.ltrim(key, -settings.MEMORY_MAX_TURNS, -1)
         pipe.expire(key, settings.MEMORY_TTL_SECONDS)
         await pipe.execute()
