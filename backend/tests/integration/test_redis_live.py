@@ -5,7 +5,6 @@ import pytest
 
 from app.chat import memory
 
-
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_LIVE_SERVICE_TESTS") != "1",
     reason="Requires live Redis/Valkey service; set RUN_LIVE_SERVICE_TESTS=1.",
