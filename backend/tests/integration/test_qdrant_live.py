@@ -6,7 +6,6 @@ from qdrant_client import models
 
 from app.retrieval import vector_store
 
-
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_LIVE_SERVICE_TESTS") != "1",
     reason="Requires live Qdrant service; set RUN_LIVE_SERVICE_TESTS=1.",
