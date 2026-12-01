@@ -7,8 +7,6 @@ asyncpg==0.29.0
 psycopg2-binary==2.9.9
 alembic==1.13.3
 redis==5.0.8
-celery==5.4.0
-flower==2.0.1
 qdrant-client==1.11.2
 openai==1.51.0
 langchain==0.3.3
