@@ -96,3 +96,5 @@ def test_render_blueprint_has_only_free_resources_and_uses_lightweight_demo_imag
     ).read_text(encoding="utf-8")
     assert "sentence-transformers" not in demo_requirements
     assert "torch==" not in demo_requirements
+    assert "celery==" not in demo_requirements
+    assert "flower==" not in demo_requirements
