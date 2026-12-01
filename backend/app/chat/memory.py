@@ -1,19 +1,21 @@
 """
-Persistent, multi-session conversation memory backed by Redis.
+Persistent conversation memory with Redis as a best-effort hot cache.
 
-Each chat session gets a Redis list at key `chat:memory:{session_id}` holding
-JSON-encoded {"role", "content"} turns, capped to the most recent
-MEMORY_MAX_TURNS and refreshed with a sliding TTL so idle sessions expire
-automatically without needing a cleanup job. Postgres (`messages` table)
-remains the permanent record; this is purely the "hot" cache used to build
-the LLM prompt cheaply on every turn without hitting Postgres.
+Postgres remains the source of truth. When Redis is empty or unavailable,
+history is reconstructed from the durable Message rows and the cache is
+repopulated when Redis is reachable.
 """
+
 import json
 import uuid
 
 import redis.asyncio as redis
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.models.models import Message
 
 settings = get_settings()
 _redis: redis.Redis | None = None
@@ -31,23 +33,59 @@ def _key(session_id: uuid.UUID) -> str:
 
 
 async def append_turn(session_id: uuid.UUID, role: str, content: str) -> None:
-    r = get_redis()
-    key = _key(session_id)
-    payload = json.dumps({"role": role, "content": content})
+    """Append to Redis without making the cache a single point of failure."""
+    try:
+        client = get_redis()
+        key = _key(session_id)
+        payload = json.dumps({"role": role, "content": content})
+        pipe = client.pipeline()
+        pipe.rpush(key, payload)
+        pipe.ltrim(key, -settings.MEMORY_MAX_TURNS, -1)
+        pipe.expire(key, settings.MEMORY_TTL_SECONDS)
+        await pipe.execute()
+    except RedisError:
+        # The durable chat turn has already been committed to Postgres.
+        return
 
-    pipe = r.pipeline()
-    pipe.rpush(key, payload)
-    pipe.ltrim(key, -settings.MEMORY_MAX_TURNS, -1)
-    pipe.expire(key, settings.MEMORY_TTL_SECONDS)
-    await pipe.execute()
 
+async def get_history(session_id: uuid.UUID, db: AsyncSession) -> list[dict]:
+    """Read hot history, falling back to Postgres when cache is empty or offline."""
+    cached_history: list[dict] = []
+    try:
+        raw = await get_redis().lrange(_key(session_id), 0, -1)
+        cached_history = [json.loads(item) for item in raw]
+    except (RedisError, json.JSONDecodeError, TypeError):
+        cached_history = []
 
-async def get_history(session_id: uuid.UUID) -> list[dict]:
-    r = get_redis()
-    raw = await r.lrange(_key(session_id), 0, -1)
-    return [json.loads(item) for item in raw]
+    if cached_history:
+        return cached_history
+
+    result = await db.execute(
+        select(Message)
+        .where(Message.session_id == session_id)
+        .order_by(Message.created_at.desc())
+        .limit(settings.MEMORY_MAX_TURNS)
+    )
+    messages = list(reversed(result.scalars().all()))
+    history = [{"role": message.role.value, "content": message.content} for message in messages]
+
+    if history:
+        try:
+            client = get_redis()
+            key = _key(session_id)
+            pipe = client.pipeline()
+            pipe.delete(key)
+            pipe.rpush(key, *(json.dumps(turn) for turn in history))
+            pipe.expire(key, settings.MEMORY_TTL_SECONDS)
+            await pipe.execute()
+        except RedisError:
+            pass
+
+    return history
 
 
 async def clear_session(session_id: uuid.UUID) -> None:
-    r = get_redis()
-    await r.delete(_key(session_id))
+    try:
+        await get_redis().delete(_key(session_id))
+    except RedisError:
+        return
