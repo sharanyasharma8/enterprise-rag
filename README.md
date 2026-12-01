@@ -215,7 +215,7 @@ The architecture follows established work in retrieval-augmented generation and 
 
 ### Render free-demo limits
 
-The Render Blueprint is for a small demo, not production. Free Render Postgres expires after 30 days, the web service has no persistent disk and may sleep/restart, and demo ingestion runs inside the API process rather than a durable worker. The demo also requires external Qdrant Cloud credentials and an OpenAI API key; **OpenAI API usage can incur charges independently of Render**. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying.
+The Render Blueprint is for a small demo, not production. Its lightweight backend/Dockerfile.demo image omits PyTorch and sentence-transformers because reranking is disabled. Free Render Postgres expires after 30 days, the web service has no persistent disk and may sleep/restart, and demo ingestion runs inside the API process rather than a durable worker. The demo also requires external Qdrant Cloud credentials and an OpenAI API key; **OpenAI API usage can incur charges independently of Render**. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying.
 
 ## License
 

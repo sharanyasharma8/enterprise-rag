@@ -1,0 +1,29 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# The free Render demo disables cross-encoder reranking and uses local storage.
+# Keep only libmagic at runtime; the full Dockerfile retains CPU PyTorch and the
+# sentence-transformers dependency for the Compose/production profile.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libmagic1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-demo.txt .
+RUN pip install --no-cache-dir -r requirements-demo.txt
+
+COPY . .
+
+RUN useradd --create-home --shell /bin/bash appuser \
+    && mkdir -p /tmp/enterprise-rag-uploads \
+    && chown -R appuser:appuser /app /tmp/enterprise-rag-uploads
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

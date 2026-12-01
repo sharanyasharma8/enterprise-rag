@@ -88,7 +88,7 @@ For this profile:
 - Upload ingestion runs as a FastAPI background task in the API process. Docker Compose and production settings retain the Celery worker path.
 - Chat history uses PostgreSQL directly; Redis is disabled because it is only an optional cache.
 - Source files are stored under /tmp on Render's ephemeral filesystem. Re-upload files after service restarts/redeploys if needed; parsed chunks and vectors are stored separately in Postgres and Qdrant.
-- The cross-encoder reranker is disabled to reduce memory use.
+- The cross-encoder reranker is disabled to reduce memory use. Render uses the lightweight backend/Dockerfile.demo image, which omits PyTorch and sentence-transformers; the full backend/Dockerfile remains unchanged for Compose/production.
 - The in-process background task is not a durable queue. A restart during ingestion can interrupt it; check document status and re-upload any pending/failed document.
 
 ### External credentials and costs

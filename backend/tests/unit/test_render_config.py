@@ -1,4 +1,7 @@
+from pathlib import Path
+
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from app.config import Settings
@@ -70,3 +73,26 @@ def test_free_render_demo_uses_inline_ingestion_without_redis_or_s3():
     assert settings.INGESTION_MODE == "inline"
     assert settings.REDIS_ENABLED is False
     assert settings.STORAGE_BACKEND == "local"
+
+
+def test_render_blueprint_has_only_free_resources_and_uses_lightweight_demo_image():
+    repository_root = Path(__file__).resolve().parents[3]
+    blueprint = yaml.safe_load(
+        (repository_root / "render.yaml").read_text(encoding="utf-8")
+    )
+
+    services = blueprint["services"]
+    databases = blueprint["databases"]
+
+    assert len(services) == 1
+    assert services[0]["type"] == "web"
+    assert services[0]["plan"] == "free"
+    assert services[0]["dockerfilePath"] == "./Dockerfile.demo"
+    assert len(databases) == 1
+    assert databases[0]["plan"] == "free"
+
+    demo_requirements = (
+        repository_root / "backend" / "requirements-demo.txt"
+    ).read_text(encoding="utf-8")
+    assert "sentence-transformers" not in demo_requirements
+    assert "torch==" not in demo_requirements
