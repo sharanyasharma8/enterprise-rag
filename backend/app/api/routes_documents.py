@@ -1,4 +1,5 @@
 import os
+import tempfile
 import uuid
 import zipfile
 
@@ -16,6 +17,7 @@ from app.logging_conf import get_logger
 from app.models.models import Document, DocumentStatus, DocumentType, User
 from app.retrieval.vector_store import delete_document_vectors
 from app.schemas.schemas import DocumentListResponse, DocumentOut, DocumentUploadResponse
+from app.storage.documents import delete_stored_document, persist_upload
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 settings = get_settings()
@@ -84,15 +86,23 @@ async def upload_document(
             detail=f"{exc}. Allowed types: {', '.join(settings.ALLOWED_EXTENSIONS)}",
         ) from exc
 
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+    # S3-backed deployments stage the incoming file in /tmp before moving it
+    # to shared object storage. API and Celery workers never depend on a shared
+    # Render filesystem disk.
+    upload_root = (
+        settings.UPLOAD_DIR
+        if settings.STORAGE_BACKEND == "local"
+        else os.path.join(tempfile.gettempdir(), "rag-upload-staging")
+    )
+    os.makedirs(upload_root, exist_ok=True)
     document_id = uuid.uuid4()
-    # The disk path is generated exclusively from a UUID and a known extension.
     stored_name = f"{document_id}.{doc_type.value}"
-    storage_path = os.path.join(settings.UPLOAD_DIR, stored_name)
+    local_path = os.path.join(upload_root, stored_name)
+    durable_local_path: str | None = None
     bytes_written = 0
 
     try:
-        with open(storage_path, "wb") as destination:
+        with open(local_path, "wb") as destination:
             while chunk := await file.read(_UPLOAD_CHUNK_BYTES):
                 bytes_written += len(chunk)
                 if bytes_written > settings.MAX_UPLOAD_MB * 1024 * 1024:
@@ -105,19 +115,22 @@ async def upload_document(
         if bytes_written == 0:
             raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
-        _validate_document_file(storage_path, doc_type)
+        _validate_document_file(local_path, doc_type)
 
         document = Document(
             id=document_id,
             owner_id=current_user.id,
             filename=display_filename,
-            storage_path=storage_path,
+            local_path=local_path,
             doc_type=doc_type,
             status=DocumentStatus.PENDING,
             size_bytes=bytes_written,
         )
         db.add(document)
         await db.commit()
+
+        if settings.STORAGE_BACKEND == "s3" and os.path.exists(local_path):
+            os.remove(local_path)
 
         try:
             ingest_document_task.delay(str(document_id))
@@ -143,12 +156,13 @@ async def upload_document(
         )
     except Exception:
         await db.rollback()
-        if os.path.exists(storage_path):
-            # Preserve a stored document only when its database record was
-            # committed and the queue failure was recorded for operator recovery.
+        if os.path.exists(local_path):
+            os.remove(local_path)
+
+        if durable_storage_path and durable_storage_path != local_path:
             persisted = await db.get(Document, document_id)
             if persisted is None:
-                os.remove(storage_path)
+                await delete_stored_document(durable_storage_path)
         raise
     finally:
         await file.close()
@@ -209,8 +223,8 @@ async def delete_document(
         raise HTTPException(status_code=404, detail="Document not found")
 
     await delete_document_vectors(document_id)
-    if os.path.exists(document.storage_path):
-        os.remove(document.storage_path)
+    if os.path.exists(document.local_path):
+        os.remove(document.local_path)
 
     await db.delete(document)
     await db.commit()
