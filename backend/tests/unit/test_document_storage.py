@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -18,7 +19,7 @@ async def test_local_storage_returns_local_path_and_opens_file(tmp_path, monkeyp
 
     async with documents.open_document(stored) as opened:
         assert opened == str(path)
-        assert open(opened, "rb").read() == b"%PDF-1.7"
+        assert Path(opened).read_bytes() == b"%PDF-1.7"
 
 
 @pytest.mark.asyncio
@@ -55,7 +56,7 @@ async def test_s3_document_is_downloaded_to_temp_and_removed_after_use(monkeypat
     async with documents.open_document("documents/abc-123.pdf") as opened:
         local_path = opened
         assert os.path.isfile(opened)
-        assert open(opened, "rb").read() == b"%PDF-1.7"
+        assert Path(opened).read_bytes() == b"%PDF-1.7"
 
     assert local_path is not None
     assert not os.path.exists(local_path)
