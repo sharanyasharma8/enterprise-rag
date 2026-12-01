@@ -1,7 +1,6 @@
 import os
 import uuid
 import zipfile
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
