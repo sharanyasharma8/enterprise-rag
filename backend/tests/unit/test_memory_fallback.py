@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import uuid
 from unittest.mock import AsyncMock
 
 import pytest
@@ -10,7 +11,7 @@ from app.models.models import MessageRole
 
 @pytest.mark.asyncio
 async def test_memory_falls_back_to_postgres_when_redis_is_unavailable(monkeypatch):
-    async def unavailable_redis():
+    def unavailable_redis():
         raise ConnectionError("redis unavailable")
 
     monkeypatch.setattr(memory, "get_redis", unavailable_redis)
@@ -21,7 +22,7 @@ async def test_memory_falls_back_to_postgres_when_redis_is_unavailable(monkeypat
     result = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: rows))
     db = SimpleNamespace(execute=AsyncMock(return_value=result))
 
-    history = await memory.get_history(__import__("uuid").uuid4(), db)
+    history = await memory.get_history(uuid.uuid4(), db)
 
     assert history == [
         {"role": "user", "content": "What is the answer?"},
