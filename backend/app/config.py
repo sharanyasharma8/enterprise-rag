@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "/data/uploads"
     ALLOWED_EXTENSIONS: tuple[str, ...] = (".pdf", ".docx", ".pptx", ".xlsx")
 
+    CORS_ALLOWED_ORIGINS: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000"]
+    )
+
     LOG_LEVEL: str = "INFO"
     LOG_JSON: bool = True
 
@@ -111,6 +115,8 @@ class Settings(BaseSettings):
                 raise ValueError("Production POSTGRES_PASSWORD must not use the example value.")
             if not self.OPENAI_API_KEY:
                 raise ValueError("OPENAI_API_KEY must be set in production.")
+            if not self.CORS_ALLOWED_ORIGINS or "*" in self.CORS_ALLOWED_ORIGINS:
+                raise ValueError("Production CORS_ALLOWED_ORIGINS must be an explicit allowlist.")
         return self
 
 
