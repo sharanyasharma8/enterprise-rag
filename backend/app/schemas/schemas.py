@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models.models import DocumentStatus, DocumentType, MessageRole
 
@@ -12,10 +12,24 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     full_name: str | None = None
 
+    @field_validator("password")
+    @classmethod
+    def password_must_fit_bcrypt(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes for bcrypt.")
+        return value
+
 
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+    @field_validator("password")
+    @classmethod
+    def password_must_fit_bcrypt(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes for bcrypt.")
+        return value
 
 
 class UserOut(BaseModel):
@@ -95,10 +109,11 @@ class MessageOut(BaseModel):
 
 class MetadataFilter(BaseModel):
     """Optional structured filters applied on top of hybrid retrieval."""
+
     document_ids: list[uuid.UUID] | None = None
     doc_types: list[DocumentType] | None = None
-    page_number: int | None = None
-    section_title: str | None = None
+    page_number: int | None = Field(default=None, ge=1)
+    section_title: str | None = Field(default=None, min_length=1, max_length=512)
 
 
 class ChatRequest(BaseModel):
