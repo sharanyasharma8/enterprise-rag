@@ -1,11 +1,11 @@
 import redis.asyncio as redis
 from fastapi import APIRouter, Depends
-from qdrant_client import AsyncQdrantClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.session import get_db
+from app.retrieval.vector_store import get_qdrant_client
 
 router = APIRouter(tags=["health"])
 settings = get_settings()
@@ -36,11 +36,12 @@ async def readiness(db: AsyncSession = Depends(get_db)) -> dict:
         r = redis.from_url(settings.REDIS_URL)
         await r.ping()
         checks["redis"] = "ok"
+        await r.aclose()
     except Exception as exc:
         checks["redis"] = f"error: {exc}"
 
     try:
-        client = AsyncQdrantClient(host=settings.QDRANT_HOST, port=settings.QDRANT_PORT)
+        client = get_qdrant_client()
         await client.get_collections()
         checks["qdrant"] = "ok"
     except Exception as exc:
