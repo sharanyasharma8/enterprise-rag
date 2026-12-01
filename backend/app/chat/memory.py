@@ -54,7 +54,9 @@ async def append_turns(session_id: uuid.UUID, turns: list[dict]) -> None:
         return
 
 
-async def get_history(session_id: uuid.UUID, db: AsyncSession) -> list[dict]:
+async def get_history(
+    session_id: uuid.UUID, db: AsyncSession | None = None
+) -> list[dict]:
     """Read hot history, falling back to Postgres when cache is empty or offline."""
     cached_history: list[dict] = []
     try:
@@ -65,6 +67,9 @@ async def get_history(session_id: uuid.UUID, db: AsyncSession) -> list[dict]:
 
     if cached_history:
         return cached_history
+
+    if db is None:
+        return []
 
     result = await db.execute(
         select(Message)
