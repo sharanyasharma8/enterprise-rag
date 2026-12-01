@@ -7,6 +7,7 @@ from app.db.session import engine
 from app.ingestion.celery_app import celery_app
 from app.ingestion.pipeline import process_document
 from app.retrieval.embeddings import close_embedding_client
+from app.retrieval.vector_store import close_qdrant_client
 from app.storage.documents import close_storage_client
 
 _worker_loop: asyncio.AbstractEventLoop | None = None
@@ -44,6 +45,7 @@ def _close_worker_resources(**_kwargs) -> None:
 
     async def close_resources() -> None:
         await close_embedding_client()
+        await close_qdrant_client()
         await close_storage_client()
         await engine.dispose()
         await _worker_loop.shutdown_asyncgens()
