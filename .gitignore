@@ -13,3 +13,6 @@ uploads/
 .DS_Store
 .idea/
 .vscode/
+
+# Generated live RAG benchmark reports (keep source dataset, not run outputs)
+backend/evaluation/reports/*.json
