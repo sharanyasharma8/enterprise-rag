@@ -7,7 +7,6 @@ from app.db.session import AsyncSessionLocal, Base, engine
 from app.models.models import Chunk, Document, DocumentStatus, DocumentType, User
 from app.retrieval.keyword_search import keyword_search
 
-
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_LIVE_SERVICE_TESTS") != "1",
     reason="Requires live PostgreSQL service; set RUN_LIVE_SERVICE_TESTS=1.",
