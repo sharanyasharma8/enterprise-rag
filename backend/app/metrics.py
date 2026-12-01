@@ -28,3 +28,16 @@ INGESTION_JOBS_TOTAL = Counter(
     "Total number of document ingestion jobs",
     labelnames=("doc_type", "status"),
 )
+
+EMBEDDING_INPUT_TOKENS_TOTAL = Counter(
+    "rag_embedding_input_tokens_total",
+    "Total input tokens sent to the embeddings model",
+)
+LLM_INPUT_TOKENS_TOTAL = Counter(
+    "rag_llm_input_tokens_total",
+    "Total input tokens sent to the chat model",
+)
+LLM_OUTPUT_TOKENS_TOTAL = Counter(
+    "rag_llm_output_tokens_total",
+    "Total output tokens returned by the chat model",
+)
