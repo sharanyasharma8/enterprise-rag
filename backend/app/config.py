@@ -1,12 +1,14 @@
 """
-Centralized, environment-driven application configuration.
+Centralized application settings with local Compose and managed-service support.
 """
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL, make_url
 
 
 class Settings(BaseSettings):
@@ -26,6 +28,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60, ge=1)
     REFRESH_TOKEN_EXPIRE_MINUTES: int = Field(default=60 * 24 * 7, ge=1)
 
+    # Render supplies a managed Postgres connection string. Local Compose
+    # continues to use the discrete POSTGRES_* fields below.
+    RENDER_DATABASE_URL: str | None = None
     POSTGRES_HOST: str = "postgres"
     POSTGRES_PORT: int = Field(default=5432, ge=1, le=65535)
     POSTGRES_USER: str = "rag_user"
@@ -34,38 +39,66 @@ class Settings(BaseSettings):
 
     @property
     def DATABASE_URL(self) -> str:
-        return (
-            f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
-        )
+        if self.RENDER_DATABASE_URL:
+            return make_url(self.RENDER_DATABASE_URL).set(
+                drivername="postgresql+asyncpg"
+            ).render_as_string(hide_password=False)
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
 
     @property
     def SYNC_DATABASE_URL(self) -> str:
-        """Used by synchronous Alembic migrations."""
-        return (
-            f"postgresql+psycopg2://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
-            f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
-        )
+        """Synchronous URL used by Alembic migrations."""
+        if self.RENDER_DATABASE_URL:
+            return make_url(self.RENDER_DATABASE_URL).set(
+                drivername="postgresql+psycopg2"
+            ).render_as_string(hide_password=False)
+        return URL.create(
+            "postgresql+psycopg2",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
 
+    # Render Key Value exposes a single Redis-compatible connection string.
+    # Local Compose uses three logical Redis databases.
+    RENDER_REDIS_URL: str | None = None
     REDIS_HOST: str = "redis"
     REDIS_PORT: int = Field(default=6379, ge=1, le=65535)
     REDIS_DB: int = Field(default=0, ge=0)
-
-    @property
-    def REDIS_URL(self) -> str:
-        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
-
     CELERY_BROKER_DB: int = Field(default=1, ge=0)
     CELERY_RESULT_DB: int = Field(default=2, ge=0)
 
+    def _redis_url_for_db(self, database: int) -> str:
+        if not self.RENDER_REDIS_URL:
+            return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{database}"
+        parsed = urlsplit(self.RENDER_REDIS_URL)
+        return urlunsplit(
+            (parsed.scheme, parsed.netloc, f"/{database}", parsed.query, parsed.fragment)
+        )
+
+    @property
+    def REDIS_URL(self) -> str:
+        return self._redis_url_for_db(self.REDIS_DB)
+
     @property
     def CELERY_BROKER_URL(self) -> str:
-        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.CELERY_BROKER_DB}"
+        return self._redis_url_for_db(self.CELERY_BROKER_DB)
 
     @property
     def CELERY_RESULT_BACKEND(self) -> str:
-        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.CELERY_RESULT_DB}"
+        return self._redis_url_for_db(self.CELERY_RESULT_DB)
 
+    QDRANT_URL: str | None = None
+    QDRANT_API_KEY: str | None = None
     QDRANT_HOST: str = "qdrant"
     QDRANT_PORT: int = Field(default=6333, ge=1, le=65535)
     QDRANT_COLLECTION: str = "knowledge_base"
@@ -90,11 +123,15 @@ class Settings(BaseSettings):
 
     MAX_UPLOAD_MB: int = Field(default=50, ge=1)
     UPLOAD_DIR: str = "/data/uploads"
+    STORAGE_BACKEND: Literal["local", "s3"] = "local"
+    S3_BUCKET: str | None = None
+    S3_REGION: str = "auto"
+    S3_ENDPOINT_URL: str | None = None
+    S3_ACCESS_KEY_ID: str | None = None
+    S3_SECRET_ACCESS_KEY: str | None = None
     ALLOWED_EXTENSIONS: tuple[str, ...] = (".pdf", ".docx", ".pptx", ".xlsx")
 
-    CORS_ALLOWED_ORIGINS: list[str] = Field(
-        default_factory=lambda: ["http://localhost:3000"]
-    )
+    CORS_ALLOWED_ORIGINS: list[str] = Field(default_factory=list)
 
     LOG_LEVEL: str = "INFO"
     LOG_JSON: bool = True
@@ -104,6 +141,14 @@ class Settings(BaseSettings):
         if self.CHUNK_OVERLAP_TOKENS >= self.CHUNK_SIZE_TOKENS:
             raise ValueError("CHUNK_OVERLAP_TOKENS must be smaller than CHUNK_SIZE_TOKENS.")
 
+        if self.STORAGE_BACKEND == "s3":
+            if not self.S3_BUCKET:
+                raise ValueError("S3_BUCKET is required when STORAGE_BACKEND=s3.")
+            if self.S3_ENDPOINT_URL and not (
+                self.S3_ACCESS_KEY_ID and self.S3_SECRET_ACCESS_KEY
+            ):
+                raise ValueError("S3-compatible endpoints require access and secret keys.")
+
         if self.ENV == "production":
             if len(self.JWT_SECRET_KEY.encode("utf-8")) < 32:
                 raise ValueError("Production JWT_SECRET_KEY must contain at least 32 bytes.")
@@ -111,16 +156,20 @@ class Settings(BaseSettings):
                 raise ValueError("Production JWT_SECRET_KEY must not use the example value.")
             if self.DEBUG:
                 raise ValueError("DEBUG must be false in production.")
-            if self.POSTGRES_PASSWORD == "rag_password":
+            if self.POSTGRES_PASSWORD == "rag_password" and not self.RENDER_DATABASE_URL:
                 raise ValueError("Production POSTGRES_PASSWORD must not use the example value.")
             if not self.OPENAI_API_KEY:
                 raise ValueError("OPENAI_API_KEY must be set in production.")
+            if not self.QDRANT_URL or not self.QDRANT_API_KEY:
+                raise ValueError("QDRANT_URL and QDRANT_API_KEY are required in production.")
+            if self.STORAGE_BACKEND != "s3":
+                raise ValueError("Production deployments must use shared S3-compatible document storage.")
             local_origins = ("http://localhost", "http://127.0.0.1")
             has_local_origin = any(
                 origin.startswith(local_origins) for origin in self.CORS_ALLOWED_ORIGINS
             )
-            if not self.CORS_ALLOWED_ORIGINS or "*" in self.CORS_ALLOWED_ORIGINS or has_local_origin:
-                raise ValueError("Production CORS_ALLOWED_ORIGINS must be an explicit non-local allowlist.")
+            if "*" in self.CORS_ALLOWED_ORIGINS or has_local_origin:
+                raise ValueError("Production CORS_ALLOWED_ORIGINS cannot include wildcard or local origins.")
         return self
 
 
