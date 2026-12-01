@@ -1,3 +1,4 @@
+import asyncio
 import time
 import uuid
 
@@ -32,7 +33,9 @@ async def process_document(document_id: uuid.UUID) -> None:
 
         try:
             async with open_document(document.storage_path) as local_path:
-                segments = parse_document(local_path, document.doc_type)
+                # Parsing is synchronous and can block the event loop in inline
+                # demo mode; move file/CPU work to the default thread pool.
+                segments = await asyncio.to_thread(parse_document, local_path, document.doc_type)
             chunks = chunk_segments(segments)
             if not chunks:
                 raise ParsingError("Parsing succeeded but produced zero chunks.")
