@@ -1,6 +1,7 @@
 """Deterministic retrieval and answer-evaluation metrics."""
 
 import math
+import re
 from collections.abc import Sequence
 
 
@@ -33,9 +34,10 @@ def ndcg_at_k(ranked_sources: Sequence[str], relevant_sources: set[str], k: int 
 
 
 def term_coverage(answer: str, required_terms: Sequence[str]) -> float:
+    """Case-insensitive answer-keyword coverage; tolerate thousands separators."""
     if not required_terms:
         return 1.0
-    normalized = answer.casefold()
+    normalized = re.sub(r"(?<=\d),(?=\d)", "", answer.casefold())
     found = sum(term.casefold() in normalized for term in required_terms)
     return found / len(required_terms)
 
