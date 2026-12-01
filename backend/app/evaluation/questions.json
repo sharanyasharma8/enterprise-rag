@@ -1,0 +1,170 @@
+[
+  {
+    "id": "travel-01",
+    "query": "What is the daily meal per diem for a traveler?",
+    "expected_source": "eval_travel_policy.pdf",
+    "required_terms": [
+      "65",
+      "USD"
+    ]
+  },
+  {
+    "id": "travel-02",
+    "query": "What is the maximum hotel reimbursement per night?",
+    "expected_source": "eval_travel_policy.pdf",
+    "required_terms": [
+      "220",
+      "night"
+    ]
+  },
+  {
+    "id": "travel-03",
+    "query": "When are itemized receipts required for an expense?",
+    "expected_source": "eval_travel_policy.pdf",
+    "required_terms": [
+      "25",
+      "receipt"
+    ]
+  },
+  {
+    "id": "travel-04",
+    "query": "How many business days are allowed to submit travel expenses?",
+    "expected_source": "eval_travel_policy.pdf",
+    "required_terms": [
+      "10",
+      "business days"
+    ]
+  },
+  {
+    "id": "travel-05",
+    "query": "Which cabin class is required for flights shorter than six hours?",
+    "expected_source": "eval_travel_policy.pdf",
+    "required_terms": [
+      "economy"
+    ]
+  },
+  {
+    "id": "security-01",
+    "query": "What authentication method is mandatory for employee accounts?",
+    "expected_source": "eval_security_handbook.docx",
+    "required_terms": [
+      "multi-factor",
+      "MFA"
+    ]
+  },
+  {
+    "id": "security-02",
+    "query": "What encryption standard must company laptops use?",
+    "expected_source": "eval_security_handbook.docx",
+    "required_terms": [
+      "AES-256"
+    ]
+  },
+  {
+    "id": "security-03",
+    "query": "How quickly must employees report a suspected security incident?",
+    "expected_source": "eval_security_handbook.docx",
+    "required_terms": [
+      "15 minutes"
+    ]
+  },
+  {
+    "id": "security-04",
+    "query": "When must customer data be deleted after a contract terminates?",
+    "expected_source": "eval_security_handbook.docx",
+    "required_terms": [
+      "90 days"
+    ]
+  },
+  {
+    "id": "security-05",
+    "query": "What must employees do when leaving their desks?",
+    "expected_source": "eval_security_handbook.docx",
+    "required_terms": [
+      "lock",
+      "screens"
+    ]
+  },
+  {
+    "id": "roadmap-01",
+    "query": "When does the analytics beta launch?",
+    "expected_source": "eval_product_roadmap.pptx",
+    "required_terms": [
+      "Q1 2027"
+    ]
+  },
+  {
+    "id": "roadmap-02",
+    "query": "When is the product general release planned?",
+    "expected_source": "eval_product_roadmap.pptx",
+    "required_terms": [
+      "Q2 2027"
+    ]
+  },
+  {
+    "id": "roadmap-03",
+    "query": "How many design partners are included in the beta?",
+    "expected_source": "eval_product_roadmap.pptx",
+    "required_terms": [
+      "12"
+    ]
+  },
+  {
+    "id": "roadmap-04",
+    "query": "What is the product's availability target?",
+    "expected_source": "eval_product_roadmap.pptx",
+    "required_terms": [
+      "99.9"
+    ]
+  },
+  {
+    "id": "roadmap-05",
+    "query": "Which two capabilities are included in the first release?",
+    "expected_source": "eval_product_roadmap.pptx",
+    "required_terms": [
+      "single sign-on",
+      "audit log"
+    ]
+  },
+  {
+    "id": "finance-01",
+    "query": "What was the Engineering department's Q1 2027 budget?",
+    "expected_source": "eval_finance_budget.xlsx",
+    "required_terms": [
+      "120000"
+    ]
+  },
+  {
+    "id": "finance-02",
+    "query": "What was Marketing's actual spend in Q1 2027?",
+    "expected_source": "eval_finance_budget.xlsx",
+    "required_terms": [
+      "76500"
+    ]
+  },
+  {
+    "id": "finance-03",
+    "query": "What is the Operations budget for Q2 2027?",
+    "expected_source": "eval_finance_budget.xlsx",
+    "required_terms": [
+      "70000"
+    ]
+  },
+  {
+    "id": "finance-04",
+    "query": "Which department has the largest Q2 2027 budget and what is the amount?",
+    "expected_source": "eval_finance_budget.xlsx",
+    "required_terms": [
+      "Engineering",
+      "135000"
+    ]
+  },
+  {
+    "id": "finance-05",
+    "query": "What is the difference between Engineering's Q1 budget and actual spend?",
+    "expected_source": "eval_finance_budget.xlsx",
+    "required_terms": [
+      "6000"
+    ]
+  }
+]
