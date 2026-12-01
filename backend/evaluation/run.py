@@ -45,7 +45,7 @@ from app.retrieval.reranker import rerank
 from app.retrieval.vector_store import vector_search
 
 settings = get_settings()
-DATASET_PATH = Path(__file__).with_name("questions.json")
+DATASET_PATH = Path(__file__).resolve().parents[1] / "app" / "evaluation" / "questions.json"
 MIME_TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

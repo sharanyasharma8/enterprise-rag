@@ -156,15 +156,30 @@ Do not mark the deployment complete until the worker has processed a real file f
 
 ### 5. Run the RAG evaluation benchmark
 
-The repository includes a fixed 20-question labelled dataset and synthetic PDF/DOCX/PPTX/XLSX corpus. Run the evaluator from the backend directory against a live deployment:
+The repository includes a fixed 20-question labelled dataset and synthetic PDF/DOCX/PPTX/XLSX corpus. The runner uploads test documents through the deployed API, but it also opens direct PostgreSQL and Qdrant clients to compare retrieval modes. **Run it from the deployed API service's Render Shell** so it automatically uses the same private database URL, Qdrant credentials and OpenAI key as the deployed application.
+
+From the Render Dashboard, open the paid `enterprise-rag-api` service and start its **Shell** session. Then run:
+
+```bash
+cd /app
+python -m evaluation.run --api-base-url "https://<your-api-service>.onrender.com/api/v1" --enable-llm-judge
+```
+
+The shell uses the service's configured environment, so the benchmark reads the same Postgres and Qdrant data that the worker populated. The Docker image includes the benchmark's PDF-generation dependency. The JSON report is written under `/app/evaluation/reports/`; copy it from the shell before the next deploy or instance restart because the application filesystem is ephemeral.
+
+Alternatively, run the evaluator from your own machine. Install `requirements-dev.txt`, then set `RENDER_DATABASE_URL` to the database's **external** connection URL (not the private URL injected into Render), along with `QDRANT_URL`, `QDRANT_API_KEY`, and `OPENAI_API_KEY`. The external Postgres URL must allow connections from your current IP. Keep these values in your local environment or an untracked `.env` file, never in Git. Then run:
 
 ```bash
 cd backend
 pip install -r requirements-dev.txt
-python -m evaluation.run --api-base-url "$API_BASE_URL" --enable-llm-judge
+export RENDER_DATABASE_URL="<external Render Postgres URL>"
+export QDRANT_URL="https://<your-qdrant-cluster>"
+export QDRANT_API_KEY="<your-qdrant-api-key>"
+export OPENAI_API_KEY="<your-openai-api-key>"
+python -m evaluation.run --api-base-url "https://<your-api-service>.onrender.com/api/v1" --enable-llm-judge
 ```
 
-It creates a temporary benchmark user, uploads the four evaluation documents, waits for ingestion, compares vector-only, keyword-only, hybrid and reranked retrieval, measures citation precision/recall and required-answer-term coverage, records provider-reported embedding/chat tokens and latency, and writes a JSON report under `backend/evaluation/reports/`. It deletes the uploaded benchmark documents afterwards unless `--keep-documents` is supplied.
+It creates a temporary benchmark user, uploads the four evaluation documents, waits for ingestion, compares vector-only, keyword-only, hybrid and reranked retrieval, measures citation precision/recall and required-answer-term coverage, records provider-reported embedding/chat tokens and latency, and writes a JSON report under `evaluation/reports/`. It deletes the uploaded benchmark documents afterwards unless `--keep-documents` is supplied.
 
 The optional LLM judge is a secondary, subjective faithfulness signal, not ground truth. Cost estimates are calculated only when all three `OPENAI_*_PRICE_PER_1M_USD` variables are configured; they exclude document-ingestion embeddings performed in the separate worker and exclude judge calls. Inspect the per-question report rather than changing quality thresholds just to make a run pass.
 

@@ -166,19 +166,25 @@ RUN_INTEGRATION_TESTS=1 pytest tests/integration/test_full_stack.py -v
 The fixed evaluation dataset has 20 questions across PDF, DOCX, PPTX and XLSX. It compares
 vector-only, keyword-only, hybrid and reranked retrieval using HitRate@5, MRR@5 and nDCG@5, and
 reports citation precision/recall, required-answer-term coverage, p95 latency and provider-reported
-token usage. An optional LLM judge adds a secondary faithfulness signal:
+token usage. An optional LLM judge adds a secondary faithfulness signal.
+
+Run the benchmark from the deployed API service's Render Shell so its direct Postgres and Qdrant
+clients use the same managed-service credentials as the running application:
 
 ```bash
-cd backend
+cd /app
 python -m evaluation.run --api-base-url "https://YOUR-API.onrender.com/api/v1" --enable-llm-judge
 ```
 
-The benchmark makes live OpenAI calls and writes a local JSON report to
-`backend/evaluation/reports/`. Run it deliberately; it is not part of normal CI. Cost estimates
-are emitted only when current per-million-token prices are supplied through the optional
-`OPENAI_*_PRICE_PER_1M_USD` settings. They exclude embeddings performed by the separate ingestion
-worker and optional judge calls.
+The JSON report is written to `/app/evaluation/reports/`. Copy it from the shell before the next
+deploy or instance restart; the service filesystem is ephemeral. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for local-run instructions that use an external Render
+Postgres URL and the Qdrant Cloud credentials.
 
+The benchmark makes live OpenAI calls and writes a JSON report. Run it deliberately; it is not part
+of normal CI. Cost estimates are emitted only when current per-million-token prices are supplied
+through the optional `OPENAI_*_PRICE_PER_1M_USD` settings. They exclude embeddings performed by
+the separate ingestion worker and optional judge calls.
 
 ## Configuration
 

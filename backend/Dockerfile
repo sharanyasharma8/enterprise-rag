@@ -24,9 +24,10 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 \
 
 COPY . .
 
-RUN useradd --create-home appuser \
-    && mkdir -p /data/uploads \
-    && chown -R appuser:appuser /app /data
+RUN useradd --create-home --shell /bin/bash appuser \
+    && mkdir -p /data/uploads /home/appuser/.ssh \
+    && chmod 0700 /home/appuser/.ssh \
+    && chown -R appuser:appuser /app /data /home/appuser/.ssh
 USER appuser
 
 EXPOSE 8000

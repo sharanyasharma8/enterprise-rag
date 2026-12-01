@@ -3,9 +3,9 @@
 import asyncio
 import os
 import tempfile
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from collections.abc import AsyncIterator
 
 import boto3
 from botocore.config import Config
