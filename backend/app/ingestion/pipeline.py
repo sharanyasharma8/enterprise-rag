@@ -11,18 +11,13 @@ from app.logging_conf import get_logger
 from app.metrics import INGESTION_JOBS_TOTAL
 from app.models.models import Chunk, Document, DocumentStatus
 from app.retrieval.embeddings import embed_texts
-from app.retrieval.vector_store import upsert_chunks
+from app.retrieval.vector_store import delete_document_vectors, upsert_chunks
 
 logger = get_logger("ingestion")
 
 
 async def process_document(document_id: uuid.UUID) -> None:
-    """
-    The full ingestion pipeline for one document. Idempotent-ish: if run
-    twice for the same document, chunks are re-created (old Postgres rows
-    replaced via cascade delete + re-insert, old Qdrant points overwritten by
-    id) so retrying a failed job is always safe.
-    """
+    """Parse, chunk, embed, and index a document, replacing any prior index."""
     start = time.perf_counter()
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(Document).where(Document.id == document_id))
@@ -37,15 +32,18 @@ async def process_document(document_id: uuid.UUID) -> None:
         try:
             segments = parse_document(document.storage_path, document.doc_type)
             chunks = chunk_segments(segments)
-
             if not chunks:
                 raise ParsingError("Parsing succeeded but produced zero chunks.")
 
-            embeddings = await embed_texts([c.content for c in chunks])
+            embeddings = await embed_texts([chunk.content for chunk in chunks])
 
-            # Wipe any previous chunks for this document (re-ingestion case).
+            # Chunk IDs are newly generated on each run, so upsert alone cannot
+            # replace old Qdrant points. Remove the prior document index first.
+            await delete_document_vectors(document.id)
+
             await db.execute(
-                text("DELETE FROM chunks WHERE document_id = :doc_id"), {"doc_id": str(document_id)}
+                text("DELETE FROM chunks WHERE document_id = :doc_id"),
+                {"doc_id": str(document_id)},
             )
 
             chunk_rows = []
@@ -81,8 +79,6 @@ async def process_document(document_id: uuid.UUID) -> None:
 
             db.add_all(chunk_rows)
             await db.flush()
-
-            # Populate the full-text search_vector column for keyword search.
             await db.execute(
                 text(
                     "UPDATE chunks SET search_vector = to_tsvector('english', content) "
@@ -90,12 +86,16 @@ async def process_document(document_id: uuid.UUID) -> None:
                 ),
                 {"doc_id": str(document_id)},
             )
+            await db.commit()
 
+            # The SQL rows are committed first. If Qdrant is temporarily
+            # unavailable, keyword search remains usable and a retry can rebuild
+            # the vector index without leaving stale vectors from the old run.
             await upsert_chunks(qdrant_points)
 
             document.status = DocumentStatus.COMPLETED
             document.chunk_count = len(chunk_rows)
-            document.page_count = max((c.page_number or 0 for c in chunks), default=None) or None
+            document.page_count = max((chunk.page_number or 0 for chunk in chunks), default=None) or None
             document.error_message = None
             await db.commit()
 
@@ -109,8 +109,14 @@ async def process_document(document_id: uuid.UUID) -> None:
 
         except Exception as exc:
             await db.rollback()
-            document.status = DocumentStatus.FAILED
-            document.error_message = str(exc)[:2000]
-            await db.commit()
-            INGESTION_JOBS_TOTAL.labels(doc_type=document.doc_type.value, status="failed").inc()
+            # Re-query after rollback because the transaction may have expired
+            # the in-memory document state.
+            failed_document = await db.get(Document, document_id)
+            if failed_document is not None:
+                failed_document.status = DocumentStatus.FAILED
+                failed_document.error_message = str(exc)[:2000]
+                await db.commit()
+                INGESTION_JOBS_TOTAL.labels(
+                    doc_type=failed_document.doc_type.value, status="failed"
+                ).inc()
             logger.error("ingestion_failed", document_id=str(document_id), error=str(exc))
