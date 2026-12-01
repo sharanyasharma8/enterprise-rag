@@ -8,12 +8,20 @@ settings = get_settings()
 _client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
 
 _BATCH_SIZE = 100  # OpenAI embeddings endpoint accepts batched input; keeps ingestion fast + cheap
+_embedding_tokens_used = 0
+
+
+def get_embedding_tokens_used() -> int:
+    """Return the provider-reported embedding token count for this process."""
+    return _embedding_tokens_used
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=10))
 async def _embed_batch(texts: list[str]) -> list[list[float]]:
     response = await _client.embeddings.create(model=settings.OPENAI_EMBEDDING_MODEL, input=texts)
     if response.usage is not None:
+        global _embedding_tokens_used
+        _embedding_tokens_used += int(response.usage.prompt_tokens)
         EMBEDDING_INPUT_TOKENS_TOTAL.inc(response.usage.prompt_tokens)
     return [item.embedding for item in response.data]
 
