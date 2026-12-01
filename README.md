@@ -174,7 +174,11 @@ no Shell access; configure the evaluator with the external Postgres connection U
 and OpenAI credentials as described in docs/DEPLOYMENT.md:
 
 ```bash
-cd /app
+cd backend
+export RENDER_DATABASE_URL="postgresql://<external-render-postgres-url>"
+export QDRANT_URL="https://<your-qdrant-cluster>"
+export QDRANT_API_KEY="<your-qdrant-api-key>"
+export OPENAI_API_KEY="<your-openai-api-key>"
 python -m evaluation.run --api-base-url "https://YOUR-API.onrender.com/api/v1" --enable-llm-judge
 ```
 
@@ -184,8 +188,7 @@ Qdrant Cloud setup steps.
 
 The benchmark makes live OpenAI calls and writes a JSON report. Run it deliberately; it is not part
 of normal CI. Cost estimates are emitted only when current per-million-token prices are supplied
-through the optional `OPENAI_*_PRICE_PER_1M_USD` settings. They exclude embeddings performed by
-the separate ingestion worker and optional judge calls.
+through the optional `OPENAI_*_PRICE_PER_1M_USD` settings. They exclude document-ingestion embedding calls and optional judge calls.
 
 ## Configuration
 
