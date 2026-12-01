@@ -38,7 +38,7 @@ from app.evaluation.metrics import (
     term_coverage,
 )
 from app.models.models import Document, DocumentStatus
-from app.retrieval.embeddings import get_embedding_tokens_used
+from app.retrieval.embeddings import embed_query, get_embedding_tokens_used
 from app.retrieval.hybrid_retriever import hybrid_retrieve
 from app.retrieval.keyword_search import keyword_search
 from app.retrieval.reranker import rerank
@@ -270,9 +270,7 @@ async def run_benchmark(
 
                     embedding_started = asyncio.get_running_loop().time()
                     tokens_before_query = get_embedding_tokens_used()
-                    query_vector = await __import__(
-                        "app.retrieval.embeddings", fromlist=["embed_query"]
-                    ).embed_query(query)
+                    query_vector = await embed_query(query)
                     embedding_ms = (asyncio.get_running_loop().time() - embedding_started) * 1000
                     query_embedding_tokens = get_embedding_tokens_used() - tokens_before_query
 
@@ -314,15 +312,19 @@ async def run_benchmark(
                     total_llm_output_tokens += usage["output_tokens"]
 
                     citations = extract_cited_sources(answer, reranked)
-                    vector_sources = _unique_sources(
-                        [
-                            type("Source", (), {"filename": (point.payload or {}).get("filename", "")})()
+                    vector_sources = list(
+                        dict.fromkeys(
+                            (point.payload or {}).get("filename", "")
                             for point in vector_hits
-                        ]
+                            if (point.payload or {}).get("filename")
+                        )
                     )
-                    keyword_sources = _unique_sources(
-                        [type("Source", (), {"filename": chunk.document.filename if chunk.document else ""})()
-                         for chunk, _score in keyword_hits]
+                    keyword_sources = list(
+                        dict.fromkeys(
+                            chunk.document.filename
+                            for chunk, _score in keyword_hits
+                            if chunk.document and chunk.document.filename
+                        )
                     )
                     hybrid_sources = _unique_sources(candidates)
                     reranked_sources = _unique_sources(reranked)
