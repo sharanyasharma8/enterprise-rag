@@ -16,8 +16,9 @@ conversation memory — all wired together with the observability and async-proc
 a production system needs.
 
 It is **not** a security-audited, multi-tenant SaaS product. Rate limiting, fine-grained RBAC,
-formal security review and operational alerting remain follow-up work. It supports local Docker
-Compose storage and S3-compatible object storage for separately scaled API/worker deployments.
+formal security review and operational alerting remain follow-up work. It supports the full local
+Docker Compose stack, a constrained free Render demo profile, and S3-compatible storage for
+separately scaled API/worker deployments.
 
 ## Features
 
@@ -34,17 +35,17 @@ Compose storage and S3-compatible object storage for separately scaled API/worke
   to specific source chunks; citations returned to the client include filename, page/section,
   and a snippet.
 - **Token-by-token streaming** via Server-Sent Events.
-- **Persistent, multi-session conversation memory** in Redis (with Postgres as the permanent
-  record of every chat turn) and a Postgres fallback when the cache is empty or unavailable.
-- **Shared document storage** — local filesystem for Compose, or S3-compatible object storage
-  for independently deployed API and worker services.
-- **Fully asynchronous ingestion** — uploads return `202 Accepted` immediately; a Celery worker
-  does the parsing/embedding/indexing in the background.
+- **Persistent, multi-session conversation memory** in Postgres, with optional Redis hot-cache
+  acceleration. Redis is disabled in the free Render demo.
+- **Document storage** — local filesystem for Compose, ephemeral local storage for the free
+  Render demo, or shared S3-compatible object storage for independently deployed API/worker services.
+- **Asynchronous ingestion** — Compose/production uploads use Celery workers; the free Render
+  demo schedules ingestion as an in-process FastAPI background task because Free has no workers.
 - **Observability** — structured JSON logs with per-request IDs, Prometheus metrics for
   retrieval/rerank/LLM latency, and a `/metrics` endpoint.
 - **JWT authentication**, document management, and chat REST APIs.
-- **Deployment targets** — Docker Compose for local development and a Render Blueprint for
-  managed Postgres, Key Value, API, worker, Qdrant Cloud and S3-compatible storage.
+- **Deployment targets** — Docker Compose for the full stack and a free-tier Render demo
+  Blueprint (one web service + temporary Postgres, with external Qdrant Cloud and OpenAI credentials).
 - **RAG evaluation** — a labelled multi-format corpus and a live runner comparing vector,
   keyword, hybrid and reranked retrieval, citations, answer coverage, latency and token usage.
 
@@ -81,11 +82,11 @@ lifecycle, key design decisions, and trade-offs. Short version:
 ```
 Client ─▶ FastAPI ─┬─▶ Postgres  (users, documents, chunks, chat history, keyword search)
                     ├─▶ Qdrant    (chunk embeddings + metadata payload)
-                    ├─▶ Redis     (hot conversation memory, Celery broker/backend)
+                    ├─▶ Redis     (optional cache/broker; disabled in free Render demo)
                     └─▶ OpenAI    (embeddings + chat completion)
 
-Upload ─▶ FastAPI (202 Accepted) ─▶ Celery task queue ─▶ Worker:
-              parse → chunk → embed → write Postgres + Qdrant → update status
+Compose/production upload ─▶ Celery queue ─▶ Worker ─┐
+Free Render demo upload ────▶ in-process background task ─┴─▶ parse → chunk → embed → store
 ```
 
 ## Tech stack & why
@@ -97,8 +98,8 @@ Upload ─▶ FastAPI (202 Accepted) ─▶ Celery task queue ─▶ Worker:
 | LLM & embeddings | OpenAI (`gpt-4o-mini`, `text-embedding-3-small`) | strong quality/cost ratio for a reference implementation |
 | Vector store | Qdrant | native payload filtering, good async Python client, easy to self-host |
 | Relational store | PostgreSQL | source of truth for metadata + native full-text search (no extra search infra needed) |
-| Cache / memory / broker | Redis | one piece of infra serving three jobs: conversation memory, Celery broker, Celery result backend |
-| Async processing | Celery | mature, widely-used task queue; reuses the Redis already in the stack |
+| Cache / memory / broker | Redis (optional) | hot chat cache and Celery broker/backend in Compose/production; Postgres-only memory in the free demo |
+| Async processing | Celery + FastAPI BackgroundTasks | durable queue in Compose/production; lightweight in-process execution in the free demo |
 | Containerization | Docker Compose | single-command local/dev deployment of the full stack |
 
 ## Repository layout
@@ -168,18 +169,18 @@ vector-only, keyword-only, hybrid and reranked retrieval using HitRate@5, MRR@5 
 reports citation precision/recall, required-answer-term coverage, p95 latency and provider-reported
 token usage. An optional LLM judge adds a secondary faithfulness signal.
 
-Run the benchmark from the deployed API service's Render Shell so its direct Postgres and Qdrant
-clients use the same managed-service credentials as the running application:
+Run the benchmark from your own machine against the deployed API. The Render Free service has
+no Shell access; configure the evaluator with the external Postgres connection URL plus Qdrant
+and OpenAI credentials as described in docs/DEPLOYMENT.md:
 
 ```bash
 cd /app
 python -m evaluation.run --api-base-url "https://YOUR-API.onrender.com/api/v1" --enable-llm-judge
 ```
 
-The JSON report is written to `/app/evaluation/reports/`. Copy it from the shell before the next
-deploy or instance restart; the service filesystem is ephemeral. See
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for local-run instructions that use an external Render
-Postgres URL and the Qdrant Cloud credentials.
+The JSON report is written to the local evaluation/reports/ folder. Keep the report and credentials
+out of Git. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the external Render Postgres URL and
+Qdrant Cloud setup steps.
 
 The benchmark makes live OpenAI calls and writes a JSON report. Run it deliberately; it is not part
 of normal CI. Cost estimates are emitted only when current per-million-token prices are supplied

@@ -140,18 +140,17 @@ For continuous production hosting, use a paid topology with separate API and Cel
 
 ## Additional production hardening
 
-The Render Blueprint supplies managed Postgres/Key Value, external Qdrant Cloud, external
-S3-compatible storage, TLS termination at Render's edge, and a worker separated from the API.
-Before opening the service to untrusted public traffic, also plan and test:
+The free Render Blueprint is a low-volume demo, not a production security or availability baseline.
+For a separate paid production deployment with a dedicated API, Celery worker, managed data stores
+and durable shared object storage, plan and test:
 
 - [ ] Add rate limiting on authentication, upload and chat endpoints.
-- [ ] Add a WAF / abuse protection and quotas for expensive LLM operations.
+- [ ] Add WAF / abuse protection and quotas for expensive LLM operations.
 - [ ] Add alerting and retention policies for application logs, metrics and object storage.
 - [ ] Review backups, restore drills, data retention and deletion requirements for Postgres,
       Qdrant and the object bucket.
-- [ ] Consider baking the reranker's cross-encoder weights into the Docker image to avoid a
-      first-request model download.
-- [ ] Complete a security review of tenant access controls, prompt injection and object storage
+- [ ] Consider baking the reranker's cross-encoder weights into the production Docker image.
+- [ ] Complete a security review of tenant access controls, prompt injection and object-storage
       IAM policies before using real enterprise documents.
 
 ---
