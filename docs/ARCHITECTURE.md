@@ -61,8 +61,10 @@ flowchart TB
 
 ### Document ingestion (async)
 
-1. `POST /api/v1/documents/upload` validates extension + size, writes the raw file to a shared
-   volume, inserts a `documents` row with `status=pending`, and enqueues a Celery task —
+1. `POST /api/v1/documents/upload` validates extension + size and file structure, writes to a
+   generated local staging path, and persists the file through the configured storage backend
+   (local volume for Compose or S3-compatible object storage for Render). It inserts a
+   `documents` row with `status=pending` and enqueues a Celery task —
    returning `202 Accepted` immediately. This is what keeps large uploads from blocking the API
    process or the client's request.
 2. A Celery worker picks up the task, sets `status=processing`, and runs the pipeline:
@@ -124,10 +126,13 @@ flowchart TB
 - **Redis serving three roles (memory, Celery broker, Celery result backend) via separate
   logical DBs.** Keeps the infra footprint small without conflating unrelated data — memory keys
   and Celery's internal bookkeeping never collide.
-- **Celery + `asyncio.run()` bridge for async ingestion.** Celery tasks are synchronous by
-  contract; each task run gets its own fresh event loop via `asyncio.run()`, which is the
-  simplest correct way to call the async pipeline (async SQLAlchemy, async Qdrant client) from a
-  sync worker without leaking event loops across task invocations.
+- **Celery worker with a process-local persistent asyncio loop.** Celery tasks are synchronous
+  by contract, while the pipeline uses process-wide async SQLAlchemy, Qdrant and OpenAI clients.
+  The worker reuses one event loop per worker process and closes async resources during shutdown,
+  avoiding reuse of loop-bound connection pools across newly created event loops.
+- **Local/S3 document storage abstraction.** Compose uses a local volume. Render's separate API
+  and worker services use the same S3-compatible bucket because a local filesystem is not shared
+  between services. Object keys are generated from server-side document IDs, not client filenames.
 - **Reranker fails open, not closed.** A missing/unloadable cross-encoder model degrades
   retrieval quality slightly but never takes the chat endpoint down — a deliberate reliability
   choice for a component that depends on external model weights being reachable.
@@ -140,10 +145,11 @@ flowchart TB
 
 Documented explicitly rather than silently left out, in the interest of a fully honest scope:
 
-- **No rate limiting** on auth or chat endpoints — would add `slowapi` or a Redis-backed token
-  bucket before any public deployment.
-- **Local disk volume for uploads**, not object storage (S3/GCS) — fine for a single-node Compose
-  deployment; a multi-node deployment would need shared/object storage instead.
+- **No rate limiting** on auth, upload or chat endpoints — add a Redis-backed token bucket and
+  abuse controls before opening the service to untrusted public traffic.
+- **S3-compatible storage is a deployment option, not an object-store control plane.** Production
+  operators still need to configure bucket access policies, encryption, backups, lifecycle and
+  retention rules.
 - **Single admin/user role split**, not fine-grained RBAC (e.g. per-document sharing/ACLs beyond
   "owner only").
 - **No automatic retry/backoff on OpenAI rate limits** beyond the `tenacity` retry already on the
