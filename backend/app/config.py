@@ -108,6 +108,9 @@ class Settings(BaseSettings):
     OPENAI_CHAT_MODEL: str = "gpt-4o-mini"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     OPENAI_TEMPERATURE: float = Field(default=0.1, ge=0, le=2)
+    OPENAI_EMBEDDING_PRICE_PER_1M_USD: float | None = Field(default=None, ge=0)
+    OPENAI_INPUT_PRICE_PER_1M_USD: float | None = Field(default=None, ge=0)
+    OPENAI_OUTPUT_PRICE_PER_1M_USD: float | None = Field(default=None, ge=0)
 
     RETRIEVAL_TOP_K: int = Field(default=25, ge=1)
     RERANK_TOP_K: int = Field(default=5, ge=1)
