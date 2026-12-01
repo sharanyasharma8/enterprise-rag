@@ -12,6 +12,7 @@ from langchain_openai import ChatOpenAI
 
 from app.chat.citations import build_context_block
 from app.config import get_settings
+from app.metrics import LLM_INPUT_TOKENS_TOTAL, LLM_OUTPUT_TOKENS_TOTAL
 from app.retrieval.hybrid_retriever import RetrievedChunk
 
 settings = get_settings()
@@ -68,11 +69,34 @@ def _build_messages(history: list[dict], question: str, chunks: list[RetrievedCh
     return messages
 
 
-async def generate_answer(history: list[dict], question: str, chunks: list[RetrievedChunk]) -> str:
-    """Non-streaming generation for the JSON chat endpoint."""
+async def generate_answer_with_usage(
+    history: list[dict], question: str, chunks: list[RetrievedChunk]
+) -> tuple[str, dict[str, int]]:
+    """Generate an answer and return provider-reported token usage."""
     llm = _get_llm(streaming=False)
     result = await llm.ainvoke(_build_messages(history, question, chunks))
-    return result.content
+
+    usage = result.usage_metadata or {}
+    if not usage:
+        provider_usage = result.response_metadata.get("token_usage", {})
+        usage = {
+            "input_tokens": provider_usage.get("prompt_tokens", 0),
+            "output_tokens": provider_usage.get("completion_tokens", 0),
+        }
+
+    input_tokens = int(usage.get("input_tokens", 0) or 0)
+    output_tokens = int(usage.get("output_tokens", 0) or 0)
+    LLM_INPUT_TOKENS_TOTAL.inc(input_tokens)
+    LLM_OUTPUT_TOKENS_TOTAL.inc(output_tokens)
+
+    answer = result.content if isinstance(result.content, str) else str(result.content)
+    return answer, {"input_tokens": input_tokens, "output_tokens": output_tokens}
+
+
+async def generate_answer(history: list[dict], question: str, chunks: list[RetrievedChunk]) -> str:
+    """Backwards-compatible non-streaming generation for the JSON chat endpoint."""
+    answer, _usage = await generate_answer_with_usage(history, question, chunks)
+    return answer
 
 
 async def stream_answer(history: list[dict], question: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
