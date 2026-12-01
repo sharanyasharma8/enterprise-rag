@@ -78,23 +78,119 @@ See [.env.example](../.env.example) for the full, commented list. The ones most 
 
 ---
 
-## Production hardening checklist
+---
 
-Not implemented in this reference build (see
-[docs/ARCHITECTURE.md#known-limitations--follow-up-work](ARCHITECTURE.md#known-limitations--follow-up-work)),
-but this is what you'd add before running this for real users:
+## Render deployment (managed production services)
 
-- [ ] Put the API behind a reverse proxy / ingress terminating TLS (nginx, Traefik, or a cloud
-      load balancer) — this repo serves plain HTTP for local Compose use.
-- [ ] Move uploaded file storage from the local `uploads_data` volume to S3/GCS/Azure Blob so the
-      API and worker can scale beyond a single node.
-- [ ] Add rate limiting (e.g. `slowapi`) on `/auth/*` and `/chat*`.
-- [ ] Rotate `JWT_SECRET_KEY` out of `.env` and into a real secrets manager.
-- [ ] Bake the reranker's cross-encoder weights into the Docker image at build time (instead of
-      downloading on first request) for air-gapped or network-restricted deployments.
-- [ ] Add a WAF / basic abuse protection in front of the upload endpoint.
-- [ ] Point Postgres/Redis/Qdrant at managed services (RDS, ElastiCache/MemoryDB, Qdrant Cloud)
-      instead of the Compose-local containers for anything beyond a demo.
+The repository includes a Render Blueprint at [`render.yaml`](../render.yaml). It defines:
+
+- **Web service:** FastAPI API, 1 CPU / 2 GB RAM, readiness check at `/api/v1/health/ready`.
+- **Background worker:** Celery ingestion worker, 0.5 CPU / 512 MB RAM, one concurrent ingestion task.
+- **Managed PostgreSQL:** Render Postgres, 0.5 CPU / 1 GB.
+- **Managed Key Value:** Render's Redis-compatible service, 256 MB, private network access and journal/snapshot persistence.
+- **External Qdrant Cloud:** managed vector database, accessed with its HTTPS URL and API key.
+- **External S3-compatible object storage:** shared file storage for the API and worker, such as Cloudflare R2 or AWS S3.
+
+The API and worker are separate Render services with separate filesystems. **Do not switch production uploads to local storage or rely on a Render persistent disk being shared between services.** Set `STORAGE_BACKEND=s3`; both services use the same bucket and server-generated object keys. Local Docker Compose keeps `STORAGE_BACKEND=local`.
+
+### 1. Prepare the external resources
+
+Before creating the Blueprint, create:
+
+1. An OpenAI API key with access to the configured chat and embedding models.
+2. A Qdrant Cloud cluster. Create or note its HTTPS cluster URL and API key. Use a vector size of **1536** for `text-embedding-3-small`.
+3. A private S3-compatible bucket. Cloudflare R2 is supported; its endpoint normally has the form `https://<account-id>.r2.cloudflarestorage.com`. Create an access key scoped to this bucket.
+
+Keep these values private. Do not put them in Git, a Docker image, or a public issue.
+
+### 2. Create the Render resources from the Blueprint
+
+1. Connect your GitHub account to Render.
+2. In the Render Dashboard, choose **New → Blueprint**.
+3. Select `sharanyasharma8/enterprise-rag`, branch `master`, and the repository-root `render.yaml`.
+4. Review the resources and plans before applying the Blueprint. The API and worker are paid compute services; the Blueprint also provisions managed Postgres and Key Value in Singapore.
+5. Wait for the managed Postgres and Key Value resources to become available.
+
+The Blueprint wires the internal database and Redis-compatible connection strings into both services. It runs `alembic upgrade head` as the API's pre-deploy command before the new API instance starts.
+
+### 3. Add external credentials to BOTH services
+
+The Blueprint marks external credentials as `sync: false`. Add the values in the Environment tab of **both** `enterprise-rag-api` and `enterprise-rag-worker`:
+
+| Variable | Value |
+|---|---|
+| `OPENAI_API_KEY` | Your OpenAI API key |
+| `QDRANT_URL` | Your Qdrant Cloud HTTPS cluster URL |
+| `QDRANT_API_KEY` | Your Qdrant Cloud API key |
+| `S3_BUCKET` | Private bucket name |
+| `S3_ENDPOINT_URL` | S3 endpoint; for R2 use your account endpoint |
+| `S3_ACCESS_KEY_ID` | Bucket-scoped access key |
+| `S3_SECRET_ACCESS_KEY` | Matching secret key |
+
+The Blueprint sets `STORAGE_BACKEND=s3`, `S3_REGION=auto`, and `QDRANT_VECTOR_SIZE=1536`. For AWS S3, set `S3_REGION` to the bucket's actual region and leave `S3_ENDPOINT_URL` blank. For Cloudflare R2, keep `S3_REGION=auto` and set the account endpoint.
+
+If a browser-based frontend will call the API, set `CORS_ALLOWED_ORIGINS` on the API to a JSON array of exact HTTPS origins, for example `["https://your-frontend.example"]`. Do not use `*`. The worker does not need browser CORS permissions.
+
+Optional usage-cost reporting rates can be configured with `OPENAI_EMBEDDING_PRICE_PER_1M_USD`, `OPENAI_INPUT_PRICE_PER_1M_USD`, and `OPENAI_OUTPUT_PRICE_PER_1M_USD`. Enter the current prices for your account/model; the application intentionally does not hard-code volatile provider prices.
+
+### 4. Verify the live deployment
+
+After both the web service and worker have deployed:
+
+```bash
+export API_BASE_URL="https://<your-api-service>.onrender.com/api/v1"
+
+curl -fsS "$API_BASE_URL/health"
+curl -fsS "$API_BASE_URL/health/ready"
+```
+
+Readiness should report `postgres`, `redis`, and `qdrant` as `ok`. Then:
+
+1. Open `https://<your-api-service>.onrender.com/docs`.
+2. Register a test user and upload one PDF, DOCX, PPTX and XLSX document.
+3. Confirm each upload reaches `completed` using `GET /api/v1/documents/{id}`.
+4. Ask questions whose answers are present in those documents and inspect the returned citations.
+5. Check the worker logs for successful ingestion and the API `/metrics` endpoint for retrieval, token and request metrics.
+
+Do not mark the deployment complete until the worker has processed a real file from the shared bucket and a chat request has retrieved it from Qdrant/Postgres.
+
+### 5. Run the RAG evaluation benchmark
+
+The repository includes a fixed 20-question labelled dataset and synthetic PDF/DOCX/PPTX/XLSX corpus. Run the evaluator from the backend directory against a live deployment:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m evaluation.run --api-base-url "$API_BASE_URL" --enable-llm-judge
+```
+
+It creates a temporary benchmark user, uploads the four evaluation documents, waits for ingestion, compares vector-only, keyword-only, hybrid and reranked retrieval, measures citation precision/recall and required-answer-term coverage, records provider-reported embedding/chat tokens and latency, and writes a JSON report under `backend/evaluation/reports/`. It deletes the uploaded benchmark documents afterwards unless `--keep-documents` is supplied.
+
+The optional LLM judge is a secondary, subjective faithfulness signal, not ground truth. Cost estimates are calculated only when all three `OPENAI_*_PRICE_PER_1M_USD` variables are configured; they exclude document-ingestion embeddings performed in the separate worker and exclude judge calls. Inspect the per-question report rather than changing quality thresholds just to make a run pass.
+
+### Render deployment constraints
+
+- The Render Free tier is not a suitable production topology for this app: background workers are not available on Free compute, and Free Postgres databases expire. Use paid services for a continuous API/worker deployment.
+- Render Key Value uses Redis-compatible connection URLs. The application uses separate logical database numbers for chat memory, Celery broker and Celery results.
+- Qdrant Cloud and S3-compatible object storage are external services; their pricing and retention are separate from Render.
+- The cross-encoder reranker loads in the API process. Its first use can download model weights; allow outbound access to Hugging Face or disable the reranker deliberately if that network path is unavailable.
+- The Blueprint provisions resources in Singapore to keep the application, Postgres and Key Value together. Put Qdrant and object storage in nearby regions where possible.
+
+## Additional production hardening
+
+The Render Blueprint supplies managed Postgres/Key Value, external Qdrant Cloud, external
+S3-compatible storage, TLS termination at Render's edge, and a worker separated from the API.
+Before opening the service to untrusted public traffic, also plan and test:
+
+- [ ] Add rate limiting on authentication, upload and chat endpoints.
+- [ ] Add a WAF / abuse protection and quotas for expensive LLM operations.
+- [ ] Add alerting and retention policies for application logs, metrics and object storage.
+- [ ] Review backups, restore drills, data retention and deletion requirements for Postgres,
+      Qdrant and the object bucket.
+- [ ] Consider baking the reranker's cross-encoder weights into the Docker image to avoid a
+      first-request model download.
+- [ ] Complete a security review of tenant access controls, prompt injection and object storage
+      IAM policies before using real enterprise documents.
 
 ---
 
