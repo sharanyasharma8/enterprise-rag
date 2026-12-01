@@ -132,3 +132,11 @@ async def delete_document_vectors(document_id: uuid.UUID) -> None:
             )
         ),
     )
+
+
+async def close_qdrant_client() -> None:
+    """Close the process-wide Qdrant HTTP connection pool on shutdown."""
+    global _client
+    if _client is not None:
+        await _client.close()
+        _client = None
