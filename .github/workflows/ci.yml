@@ -71,6 +71,8 @@ jobs:
       - name: Compile Python sources
         working-directory: backend
         run: python -m compileall -q app evaluation tests
+      - name: Validate Render Blueprint YAML syntax
+        run: python -c "import yaml; yaml.safe_load(open('render.yaml', encoding='utf-8'))"
       - name: Run offline and live-service test suite
         working-directory: backend
         run: pytest tests/ --ignore=tests/integration/test_full_stack.py -v --cov=app --cov-report=term-missing --cov-report=xml
