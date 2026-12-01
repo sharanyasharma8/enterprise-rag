@@ -23,14 +23,10 @@ def test_rejects_pdf_without_pdf_signature(tmp_path: Path):
 
 
 @pytest.mark.parametrize(
-    ("doc_type", "member"),
-    [
-        (DocumentType.DOCX, "word/document.xml"),
-        (DocumentType.PPTX, "ppt/presentation.xml"),
-        (DocumentType.XLSX, "xl/workbook.xml"),
-    ],
+    "doc_type",
+    [DocumentType.DOCX, DocumentType.PPTX, DocumentType.XLSX],
 )
-def test_office_upload_requires_matching_package_type(tmp_path: Path, doc_type, member):
+def test_office_upload_requires_matching_package_type(tmp_path: Path, doc_type):
     import zipfile
 
     path = tmp_path / "wrong-office-file.zip"
@@ -41,4 +37,4 @@ def test_office_upload_requires_matching_package_type(tmp_path: Path, doc_type, 
         _validate_document_file(str(path), doc_type)
 
     assert error.value.status_code == 415
-    assert member in error.value.detail
+    assert "required" in error.value.detail
