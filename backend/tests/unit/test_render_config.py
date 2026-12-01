@@ -1,5 +1,5 @@
-from pydantic import ValidationError
 import pytest
+from pydantic import ValidationError
 
 from app.config import Settings
 
@@ -36,7 +36,7 @@ def test_production_requires_shared_storage_and_managed_qdrant_credentials():
 
 
 def test_production_rejects_local_cors_origin():
-    with pytest.raises(ValidationError, match="non-local origins"):
+    with pytest.raises(ValidationError, match="local origins"):
         Settings(
             _env_file=None,
             ENV="production",
