@@ -68,16 +68,7 @@ See [examples/requests.http](examples/requests.http) for a ready-to-run walkthro
 login → upload a sample document → chat) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for more
 detail on the Compose topology, health checks, and scaling knobs.
 
-> **A note on running this in different environments:** this repository was built and its Python
-> code, tests, and Docker/Compose configuration were fully validated *statically* — dependency
-> resolution, linting, and 41 offline tests all pass against a real virtual environment — but
-> the sandbox this was authored in has no Docker daemon and no network access to OpenAI or
-> Hugging Face. That means `docker compose up` end-to-end and the live integration suite in
-> `tests/integration/test_full_stack.py` have not been executed by the author in that sandbox;
-> they are written to run in your environment, where those services are reachable. If you hit any
-> issue getting the stack up, it's most likely an environment/credentials issue (see
-> [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#troubleshooting)) rather than a logic bug — but please
-> open an issue if something is actually broken.
+> GitHub Actions runs the offline test suite and Ruff linting on pushes and pull requests. Those checks do not start Postgres, Redis, or Qdrant and do not contact OpenAI or Hugging Face. The full `docker compose up` workflow and `tests/integration/test_full_stack.py` still need to be run in an environment with those services and an OpenAI API key.
 
 ## Architecture
 
