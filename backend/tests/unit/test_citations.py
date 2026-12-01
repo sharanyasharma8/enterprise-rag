@@ -1,3 +1,4 @@
+import json
 import uuid
 
 from app.chat.citations import build_context_block, extract_cited_sources
@@ -63,5 +64,12 @@ def test_build_context_block_numbers_sources_and_includes_location():
     chunks = [_make_chunk("first chunk", page_number=3, filename="handbook.pdf")]
     block = build_context_block(chunks)
 
-    assert "[1] Source: handbook.pdf (p.3)" in block
-    assert "first chunk" in block
+    marker, source_json = block.split(" ", 1)
+    source = json.loads(source_json)
+
+    assert marker == "[1]"
+    assert source == {
+        "filename": "handbook.pdf",
+        "location": "p.3",
+        "text": "first chunk",
+    }
