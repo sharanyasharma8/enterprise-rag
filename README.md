@@ -68,15 +68,15 @@ Once the stack is healthy:
 - Celery task monitor (Flower): Link: http://localhost:5555
 - Prometheus metrics: Link: http://localhost:8000/metrics
 
-See examples/requests.http (Link: examples/requests.http) for a ready-to-run walkthrough (register →
-login → upload a sample document → chat) and docs/DEPLOYMENT.md (Link: docs/DEPLOYMENT.md) for more
+See examples/requests.http (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/examples/requests.http) for a ready-to-run walkthrough (register →
+login → upload a sample document → chat) and docs/DEPLOYMENT.md (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/docs/DEPLOYMENT.md) for more
 detail on the Compose topology, health checks, and scaling knobs.
 
 > GitHub Actions runs the offline test suite and Ruff linting on pushes and pull requests. Those checks do not start Postgres, Redis, or Qdrant and do not contact OpenAI or Hugging Face. The full `docker compose up` workflow and `tests/integration/test_full_stack.py` still need to be run in an environment with those services and an OpenAI API key.
 
 ## Architecture
 
-See docs/ARCHITECTURE.md (Link: docs/ARCHITECTURE.md) for the full write-up, including the request
+See docs/ARCHITECTURE.md (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/docs/ARCHITECTURE.md) for the full write-up, including the request
 lifecycle, key design decisions, and trade-offs. Short version:
 
 ```
@@ -183,7 +183,7 @@ python -m evaluation.run --api-base-url "https://YOUR-API.onrender.com/api/v1" -
 ```
 
 The JSON report is written to the local evaluation/reports/ folder. Keep the report and credentials
-out of Git. See docs/DEPLOYMENT.md (Link: docs/DEPLOYMENT.md) for the external Render Postgres URL and
+out of Git. See docs/DEPLOYMENT.md (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/docs/DEPLOYMENT.md) for the external Render Postgres URL and
 Qdrant Cloud setup steps.
 
 The benchmark makes live OpenAI calls and writes a JSON report. Run it deliberately; it is not part
@@ -192,7 +192,7 @@ through the optional `OPENAI_*_PRICE_PER_1M_USD` settings. They exclude document
 
 ## Configuration
 
-All configuration is environment-variable driven (see .env.example (Link: .env.example) for the full
+All configuration is environment-variable driven (see .env.example (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/.env.example) for the full
 list with defaults) — retrieval tuning (`RETRIEVAL_TOP_K`, `RERANK_TOP_K`, `HYBRID_ALPHA`),
 chunking (`CHUNK_SIZE_TOKENS`, `CHUNK_OVERLAP_TOKENS`), memory TTL, upload limits, and model
 selection are all adjustable without code changes.
@@ -200,7 +200,7 @@ selection are all adjustable without code changes.
 ## API Reference
 
 Full endpoint-by-endpoint documentation, including request/response schemas and streaming event
-format, is in docs/API.md (Link: docs/API.md). Interactive docs are also served at `/docs` once the
+format, is in docs/API.md (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/docs/API.md). Interactive docs are also served at `/docs` once the
 API is running.
 
 ## Research foundations
@@ -215,8 +215,8 @@ The architecture follows established work in retrieval-augmented generation and 
 
 ### Render free-demo limits
 
-The Render Blueprint is for a small demo, not production. Its lightweight backend/Dockerfile.demo image omits PyTorch and sentence-transformers because reranking is disabled. Free Render Postgres expires after 30 days, the web service has no persistent disk and may sleep/restart, and demo ingestion runs inside the API process rather than a durable worker. The demo also requires external Qdrant Cloud credentials and an OpenAI API key; OpenAI API usage can incur charges independently of Render. See docs/DEPLOYMENT.md (Link: docs/DEPLOYMENT.md) before deploying.
+The Render Blueprint is for a small demo, not production. Its lightweight backend/Dockerfile.demo image omits PyTorch and sentence-transformers because reranking is disabled. Free Render Postgres expires after 30 days, the web service has no persistent disk and may sleep/restart, and demo ingestion runs inside the API process rather than a durable worker. The demo also requires external Qdrant Cloud credentials and an OpenAI API key; OpenAI API usage can incur charges independently of Render. See docs/DEPLOYMENT.md (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/docs/DEPLOYMENT.md) before deploying.
 
 ## License
 
-MIT — see LICENSE (Link: LICENSE).
+MIT — see LICENSE (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/LICENSE).

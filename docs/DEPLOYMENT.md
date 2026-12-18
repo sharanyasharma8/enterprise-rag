@@ -64,7 +64,7 @@ worker instead of losing it, and no single worker hoards the queue while others 
 
 ## Environment variables reference
 
-See .env.example (Link: ../.env.example) for the full, commented list. The ones most worth tuning:
+See .env.example (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/.env.example) for the full, commented list. The ones most worth tuning:
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -82,7 +82,7 @@ See .env.example (Link: ../.env.example) for the full, commented list. The ones 
 
 ## Render deployment (free-tier demo)
 
-The repository's render.yaml (Link: ../render.yaml) is a free-tier demo Blueprint, not a production topology. It creates only one Free FastAPI web service and one Free PostgreSQL database. It does not create a worker, Key Value/Redis, paid compute, persistent disk, or object-storage bucket.
+The repository's render.yaml (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/render.yaml) is a free-tier demo Blueprint, not a production topology. It creates only one Free FastAPI web service and one Free PostgreSQL database. It does not create a worker, Key Value/Redis, paid compute, persistent disk, or object-storage bucket.
 
 For this profile:
 - Upload ingestion runs as a FastAPI background task in the API process. Docker Compose and production settings retain the Celery worker path.

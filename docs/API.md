@@ -186,4 +186,4 @@ per-dependency detail so callers can distinguish a full outage from a partial on
   given request (via `structlog.contextvars`), so a single request's API/retrieval/LLM stages can
   be traced together in any log aggregator.
 
-See examples/requests.http (Link: ../examples/requests.http) for a runnable end-to-end walkthrough.
+See examples/requests.http (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/examples/requests.http) for a runnable end-to-end walkthrough.
