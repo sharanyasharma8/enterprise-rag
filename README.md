@@ -3,7 +3,7 @@
 A production-oriented Retrieval-Augmented Generation (RAG) platform for querying enterprise
 documents (PDF, Word, PowerPoint, Excel) through a grounded, citation-backed chat interface.
 
-Built with **FastAPI · LangChain · OpenAI · Qdrant · PostgreSQL · Redis · Celery · Docker**.
+Built with FastAPI · LangChain · OpenAI · Qdrant · PostgreSQL · Redis · Celery · Docker.
 
 ---
 
@@ -15,38 +15,38 @@ reranking, grounded generation with inline citations, streaming responses, and p
 conversation memory — all wired together with the observability and async-processing patterns
 a production system needs.
 
-It is **not** a security-audited, multi-tenant SaaS product. Rate limiting, fine-grained RBAC,
+It is not a security-audited, multi-tenant SaaS product. Rate limiting, fine-grained RBAC,
 formal security review and operational alerting remain follow-up work. It supports the full local
 Docker Compose stack, a constrained free Render demo profile, and S3-compatible storage for
 separately scaled API/worker deployments.
 
 ## Features
 
-- **Multi-format ingestion** — PDF, DOCX, PPTX, XLSX, each with a format-aware parser that
+- Multi-format ingestion — PDF, DOCX, PPTX, XLSX, each with a format-aware parser that
   preserves page/slide/section/sheet location for later citation.
-- **Format-aware chunking** — token-based windowing (tiktoken) applied *within* each parser's
+- Format-aware chunking — token-based windowing (tiktoken) applied *within* each parser's
   natural boundaries, so a chunk never spans two PDF pages or two slides.
-- **Hybrid retrieval** — dense vector search (Qdrant) + Postgres full-text keyword search,
+- Hybrid retrieval — dense vector search (Qdrant) + Postgres full-text keyword search,
   fused with weighted Reciprocal Rank Fusion (RRF-style ranking; tune with `HYBRID_ALPHA`).
-- **Cross-encoder reranking** — a second-stage precision pass over the fused candidates, with
+- Cross-encoder reranking — a second-stage precision pass over the fused candidates, with
   automatic graceful fallback if the model can't be loaded.
-- **Metadata filtering** — restrict retrieval by document, document type, or page number.
-- **Grounded answers with inline citations** — the LLM is instructed to cite `[n]` markers tied
+- Metadata filtering — restrict retrieval by document, document type, or page number.
+- Grounded answers with inline citations — the LLM is instructed to cite `[n]` markers tied
   to specific source chunks; citations returned to the client include filename, page/section,
   and a snippet.
-- **Token-by-token streaming** via Server-Sent Events.
-- **Persistent, multi-session conversation memory** in Postgres, with optional Redis hot-cache
+- Token-by-token streaming via Server-Sent Events.
+- Persistent, multi-session conversation memory in Postgres, with optional Redis hot-cache
   acceleration. Redis is disabled in the free Render demo.
-- **Document storage** — local filesystem for Compose, ephemeral local storage for the free
+- Document storage — local filesystem for Compose, ephemeral local storage for the free
   Render demo, or shared S3-compatible object storage for independently deployed API/worker services.
-- **Asynchronous ingestion** — Compose/production uploads use Celery workers; the free Render
+- Asynchronous ingestion — Compose/production uploads use Celery workers; the free Render
   demo schedules ingestion as an in-process FastAPI background task because Free has no workers.
-- **Observability** — structured JSON logs with per-request IDs, Prometheus metrics for
+- Observability — structured JSON logs with per-request IDs, Prometheus metrics for
   retrieval/rerank/LLM latency, and a `/metrics` endpoint.
-- **JWT authentication**, document management, and chat REST APIs.
-- **Deployment targets** — Docker Compose for the full stack and a free-tier Render demo
+- JWT authentication, document management, and chat REST APIs.
+- Deployment targets — Docker Compose for the full stack and a free-tier Render demo
   Blueprint (one web service + temporary Postgres, with external Qdrant Cloud and OpenAI credentials).
-- **RAG evaluation** — a labelled multi-format corpus and a live runner comparing vector,
+- RAG evaluation — a labelled multi-format corpus and a live runner comparing vector,
   keyword, hybrid and reranked retrieval, citations, answer coverage, latency and token usage.
 
 ## Quickstart
@@ -62,21 +62,21 @@ docker compose up --build
 
 Once the stack is healthy:
 
-- API docs (Swagger UI): http://localhost:8000/docs
-- Health check: http://localhost:8000/api/v1/health
-- Readiness check (verifies Postgres/Redis/Qdrant): http://localhost:8000/api/v1/health/ready
-- Celery task monitor (Flower): http://localhost:5555
-- Prometheus metrics: http://localhost:8000/metrics
+- API docs (Swagger UI): Link: http://localhost:8000/docs
+- Health check: Link: http://localhost:8000/api/v1/health
+- Readiness check (verifies Postgres/Redis/Qdrant): Link: http://localhost:8000/api/v1/health/ready
+- Celery task monitor (Flower): Link: http://localhost:5555
+- Prometheus metrics: Link: http://localhost:8000/metrics
 
-See [examples/requests.http](examples/requests.http) for a ready-to-run walkthrough (register →
-login → upload a sample document → chat) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for more
+See examples/requests.http (Link: examples/requests.http) for a ready-to-run walkthrough (register →
+login → upload a sample document → chat) and docs/DEPLOYMENT.md (Link: docs/DEPLOYMENT.md) for more
 detail on the Compose topology, health checks, and scaling knobs.
 
 > GitHub Actions runs the offline test suite and Ruff linting on pushes and pull requests. Those checks do not start Postgres, Redis, or Qdrant and do not contact OpenAI or Hugging Face. The full `docker compose up` workflow and `tests/integration/test_full_stack.py` still need to be run in an environment with those services and an OpenAI API key.
 
 ## Architecture
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full write-up, including the request
+See docs/ARCHITECTURE.md (Link: docs/ARCHITECTURE.md) for the full write-up, including the request
 lifecycle, key design decisions, and trade-offs. Short version:
 
 ```
@@ -183,7 +183,7 @@ python -m evaluation.run --api-base-url "https://YOUR-API.onrender.com/api/v1" -
 ```
 
 The JSON report is written to the local evaluation/reports/ folder. Keep the report and credentials
-out of Git. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the external Render Postgres URL and
+out of Git. See docs/DEPLOYMENT.md (Link: docs/DEPLOYMENT.md) for the external Render Postgres URL and
 Qdrant Cloud setup steps.
 
 The benchmark makes live OpenAI calls and writes a JSON report. Run it deliberately; it is not part
@@ -192,7 +192,7 @@ through the optional `OPENAI_*_PRICE_PER_1M_USD` settings. They exclude document
 
 ## Configuration
 
-All configuration is environment-variable driven (see [.env.example](.env.example) for the full
+All configuration is environment-variable driven (see .env.example (Link: .env.example) for the full
 list with defaults) — retrieval tuning (`RETRIEVAL_TOP_K`, `RERANK_TOP_K`, `HYBRID_ALPHA`),
 chunking (`CHUNK_SIZE_TOKENS`, `CHUNK_OVERLAP_TOKENS`), memory TTL, upload limits, and model
 selection are all adjustable without code changes.
@@ -200,23 +200,23 @@ selection are all adjustable without code changes.
 ## API Reference
 
 Full endpoint-by-endpoint documentation, including request/response schemas and streaming event
-format, is in [docs/API.md](docs/API.md). Interactive docs are also served at `/docs` once the
+format, is in docs/API.md (Link: docs/API.md). Interactive docs are also served at `/docs` once the
 API is running.
 
 ## Research foundations
 
 The architecture follows established work in retrieval-augmented generation and information retrieval. These papers informed the design choices below; this project is a practical application, not a reproduction of the papers' experiments or model training.
 
-- **RAG architecture and grounding:** Lewis et al. (2020), [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401), *NeurIPS 2020*. Introduces generation conditioned on retrieved non-parametric knowledge. This project applies the retrieval-then-generate pattern to user-uploaded enterprise documents and returns source citations.
-- **Dense passage retrieval:** Karpukhin et al. (2020), [Dense Passage Retrieval for Open-Domain Question Answering](https://aclanthology.org/2020.emnlp-main.550/), *EMNLP 2020*. Shows how learned dense representations retrieve relevant passages for QA. This project uses OpenAI text embeddings and Qdrant rather than training or deploying the DPR dual-encoder itself.
-- **Hybrid ranking fusion:** Cormack, Clarke and Büttcher (2009), [Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods](https://doi.org/10.1145/1571941.1572114), *SIGIR 2009*. Motivates the RRF stage that combines independently ranked vector and PostgreSQL full-text results.
-- **Neural passage reranking:** Nogueira and Cho (2019), [Passage Re-ranking with BERT](https://arxiv.org/abs/1901.04085). Motivates a second-stage cross-encoder that scores query/passage pairs after faster candidate retrieval. The app uses a pretrained sentence-transformers cross-encoder; it does not reproduce the paper's training setup.
-- **RAG evaluation dimensions:** Es et al. (2023; revised 2025), [RAGAS: Automated Evaluation of Retrieval Augmented Generation](https://arxiv.org/abs/2309.15217). Highlights that retrieval relevance, context faithfulness and answer quality should be evaluated separately. This project uses a labelled 20-question benchmark, retrieval metrics, citation precision/recall and answer-term coverage; it does **not** claim to implement RAGAS.
+- RAG architecture and grounding: Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (Link: Link: https://arxiv.org/abs/2005.11401), *NeurIPS 2020*. Introduces generation conditioned on retrieved non-parametric knowledge. This project applies the retrieval-then-generate pattern to user-uploaded enterprise documents and returns source citations.
+- Dense passage retrieval: Karpukhin et al. (2020), Dense Passage Retrieval for Open-Domain Question Answering (Link: Link: https://aclanthology.org/2020.emnlp-main.550/), *EMNLP 2020*. Shows how learned dense representations retrieve relevant passages for QA. This project uses OpenAI text embeddings and Qdrant rather than training or deploying the DPR dual-encoder itself.
+- Hybrid ranking fusion: Cormack, Clarke and Büttcher (2009), Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods (Link: Link: https://doi.org/10.1145/1571941.1572114), *SIGIR 2009*. Motivates the RRF stage that combines independently ranked vector and PostgreSQL full-text results.
+- Neural passage reranking: Nogueira and Cho (2019), Passage Re-ranking with BERT (Link: Link: https://arxiv.org/abs/1901.04085). Motivates a second-stage cross-encoder that scores query/passage pairs after faster candidate retrieval. The app uses a pretrained sentence-transformers cross-encoder; it does not reproduce the paper's training setup.
+- RAG evaluation dimensions: Es et al. (2023; revised 2025), RAGAS: Automated Evaluation of Retrieval Augmented Generation (Link: Link: https://arxiv.org/abs/2309.15217). Highlights that retrieval relevance, context faithfulness and answer quality should be evaluated separately. This project uses a labelled 20-question benchmark, retrieval metrics, citation precision/recall and answer-term coverage; it does not claim to implement RAGAS.
 
 ### Render free-demo limits
 
-The Render Blueprint is for a small demo, not production. Its lightweight backend/Dockerfile.demo image omits PyTorch and sentence-transformers because reranking is disabled. Free Render Postgres expires after 30 days, the web service has no persistent disk and may sleep/restart, and demo ingestion runs inside the API process rather than a durable worker. The demo also requires external Qdrant Cloud credentials and an OpenAI API key; **OpenAI API usage can incur charges independently of Render**. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying.
+The Render Blueprint is for a small demo, not production. Its lightweight backend/Dockerfile.demo image omits PyTorch and sentence-transformers because reranking is disabled. Free Render Postgres expires after 30 days, the web service has no persistent disk and may sleep/restart, and demo ingestion runs inside the API process rather than a durable worker. The demo also requires external Qdrant Cloud credentials and an OpenAI API key; OpenAI API usage can incur charges independently of Render. See docs/DEPLOYMENT.md (Link: docs/DEPLOYMENT.md) before deploying.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see LICENSE (Link: LICENSE).
