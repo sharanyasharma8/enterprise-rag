@@ -58,7 +58,7 @@ Access tokens expire after `ACCESS_TOKEN_EXPIRE_MINUTES` (default 60); refresh t
 { "document_id": "…", "filename": "handbook.pdf", "status": "pending", "message": "Document accepted and queued for asynchronous ingestion." }
 ```
 
-The document is **not** searchable yet at this point — poll `GET /documents/{id}` until
+The document is not searchable yet at this point — poll `GET /documents/{id}` until
 `status == "completed"` (or `"failed"`, with `error_message` set).
 
 ### `GET /documents`
@@ -186,4 +186,4 @@ per-dependency detail so callers can distinguish a full outage from a partial on
   given request (via `structlog.contextvars`), so a single request's API/retrieval/LLM stages can
   be traced together in any log aggregator.
 
-See [examples/requests.http](../examples/requests.http) for a runnable end-to-end walkthrough.
+See examples/requests.http (Link: ../examples/requests.http) for a runnable end-to-end walkthrough.

@@ -64,7 +64,7 @@ worker instead of losing it, and no single worker hoards the queue while others 
 
 ## Environment variables reference
 
-See [.env.example](../.env.example) for the full, commented list. The ones most worth tuning:
+See .env.example (Link: ../.env.example) for the full, commented list. The ones most worth tuning:
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -82,7 +82,7 @@ See [.env.example](../.env.example) for the full, commented list. The ones most 
 
 ## Render deployment (free-tier demo)
 
-The repository's [render.yaml](../render.yaml) is a **free-tier demo Blueprint**, not a production topology. It creates only one Free FastAPI web service and one Free PostgreSQL database. It does not create a worker, Key Value/Redis, paid compute, persistent disk, or object-storage bucket.
+The repository's render.yaml (Link: ../render.yaml) is a free-tier demo Blueprint, not a production topology. It creates only one Free FastAPI web service and one Free PostgreSQL database. It does not create a worker, Key Value/Redis, paid compute, persistent disk, or object-storage bucket.
 
 For this profile:
 - Upload ingestion runs as a FastAPI background task in the API process. Docker Compose and production settings retain the Celery worker path.
@@ -95,7 +95,7 @@ For this profile:
 
 Create a Qdrant Cloud Free cluster and obtain its HTTPS URL and API key. Its current Free plan provides 0.5 vCPU, 1 GB RAM and 4 GB disk; free clusters may be suspended after one week unused and deleted after four weeks inactive. This is for prototypes, not production.
 
-An OpenAI API key is required for chat and embeddings. **OpenAI API usage is billed separately and is not made free by this Render Blueprint.** Set a provider spending limit before testing. Qdrant also has its own account and free-tier limits; review its pricing page before creating a cluster.
+An OpenAI API key is required for chat and embeddings. OpenAI API usage is billed separately and is not made free by this Render Blueprint. Set a provider spending limit before testing. Qdrant also has its own account and free-tier limits; review its pricing page before creating a cluster.
 
 Keep all keys private. Do not put them in Git, a Docker image, a public issue, or a frontend bundle.
 
@@ -157,26 +157,26 @@ and durable shared object storage, plan and test:
 
 ## Troubleshooting
 
-**`migrate` service exits non-zero / API never becomes healthy.**
+`migrate` service exits non-zero / API never becomes healthy.
 Check `docker compose logs migrate`. The most common cause is Postgres not being ready yet
 despite the healthcheck (rare) or a bad `POSTGRES_*` value mismatch between `.env` and what
 Postgres was actually initialized with — if you change `POSTGRES_PASSWORD` after the volume
 already exists, Postgres won't pick up the new password; run `docker compose down -v` to reset
 the volume.
 
-**Chat requests return quickly but with no citations / an "I don't have enough information"
-answer.**
+Chat requests return quickly but with no citations / an "I don't have enough information"
+answer.
 The document probably hasn't finished ingesting yet — check
 `GET /api/v1/documents/{id}` for `status`. If it's `failed`, `error_message` will explain why
 (commonly: a scanned/image-only PDF with no extractable text).
 
-**First chat request is slow (multiple seconds beyond normal LLM latency).**
+First chat request is slow (multiple seconds beyond normal LLM latency).
 That's the cross-encoder reranker model downloading from Hugging Face Hub on first use (see
 `app/retrieval/reranker.py`) — this only happens once per container lifetime. If your deployment
 has no internet egress to Hugging Face, the reranker will log a warning and fall back to
 hybrid-only ranking automatically; chat keeps working.
 
-**`OPENAI_API_KEY` errors.**
+`OPENAI_API_KEY` errors.
 Check `docker compose logs api worker` for the specific OpenAI error (invalid key, quota
 exceeded, model not available on your account). The app does not silently swallow these — they
 surface as a `failed` ingestion status or a `500` from `/chat`.
