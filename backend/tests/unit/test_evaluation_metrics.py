@@ -8,6 +8,7 @@ from app.evaluation.metrics import (
     ndcg_at_k,
     reciprocal_rank_at_k,
     term_coverage,
+    unsupported_claim_rate,
 )
 
 
@@ -42,3 +43,15 @@ def test_term_coverage_and_citation_precision_recall():
 def test_empty_reference_terms_and_citations_are_handled():
     assert term_coverage("any answer", []) == 1.0
     assert citation_precision_recall([], {"policy.pdf"}) == (0.0, 0.0)
+
+
+def test_unsupported_claim_rate_is_weighted_and_handles_no_claims():
+    assert unsupported_claim_rate(2, 10) == 0.2
+    assert unsupported_claim_rate(0, 0) is None
+
+
+def test_unsupported_claim_rate_rejects_invalid_counts():
+    with pytest.raises(ValueError):
+        unsupported_claim_rate(-1, 2)
+    with pytest.raises(ValueError):
+        unsupported_claim_rate(3, 2)

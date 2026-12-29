@@ -51,3 +51,17 @@ def citation_precision_recall(
     precision = relevant_citations / len(cited_sources)
     recall = relevant_citations / len(relevant_sources) if relevant_sources else 0.0
     return precision, recall
+
+
+def unsupported_claim_rate(unsupported_claim_count: int, factual_claim_count: int) -> float | None:
+    """Return the judge-estimated unsupported share, or None when no claims were counted.
+
+    This is an LLM-judge proxy, not a ground-truth hallucination rate.
+    """
+    if factual_claim_count < 0 or unsupported_claim_count < 0:
+        raise ValueError("Claim counts cannot be negative.")
+    if unsupported_claim_count > factual_claim_count:
+        raise ValueError("Unsupported claims cannot exceed factual claims.")
+    if factual_claim_count == 0:
+        return None
+    return round(unsupported_claim_count / factual_claim_count, 4)
