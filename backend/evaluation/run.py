@@ -188,7 +188,7 @@ def _estimate_cost(usage: dict[str, int]) -> dict[str, Any]:
         "note": (
             "Includes evaluation query embeddings, answer-generation tokens and optional LLM-judge tokens. "
             "Excludes document-ingestion embeddings on the separate worker, reranker compute, "
-            "and optional LLM-as-judge calls."
+            "database, hosting and storage costs."
         ),
     }
 
@@ -431,7 +431,7 @@ async def run_benchmark(
             unsupported_claim_count, factual_claim_count
         )
 
-        judge_latencies = sorted(float(item.get("judge_latency_ms", 0)) for item in results)
+        judge_latencies = sorted(\n            float(item.get("judge_latency_ms", 0))\n            for item in results\n            if float(item.get("judge_latency_ms", 0)) > 0\n        )
         evaluation_latencies = sorted(
             sum(item["latency_ms"].values()) + float(item.get("judge_latency_ms", 0))
             for item in results
