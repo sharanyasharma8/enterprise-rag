@@ -88,7 +88,7 @@ async def _judge_answer_quality(
             "correctness_score": None,
             "faithfulness_score": None,
             "answer_relevance_score": None,
-            "context_relevance_score": 0,
+            "context_relevance_score": None,
             "factual_claim_count": 0,
             "unsupported_claim_count": 0,
             "unsupported_claim_rate": None,
@@ -466,7 +466,11 @@ async def run_benchmark(
             unsupported_claim_count, factual_claim_count
         )
 
-        judge_latencies = sorted(\n            float(item.get("judge_latency_ms", 0))\n            for item in results\n            if float(item.get("judge_latency_ms", 0)) > 0\n        )
+        judge_latencies = sorted(
+            float(item.get("judge_latency_ms", 0))
+            for item in results
+            if float(item.get("judge_latency_ms", 0)) > 0
+        )
         evaluation_latencies = sorted(
             sum(item["latency_ms"].values()) + float(item.get("judge_latency_ms", 0))
             for item in results
