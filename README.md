@@ -164,10 +164,14 @@ RUN_INTEGRATION_TESTS=1 pytest tests/integration/test_full_stack.py -v
 
 ### RAG quality evaluation
 
-The fixed evaluation dataset has 20 questions across PDF, DOCX, PPTX and XLSX. It compares
-vector-only, keyword-only, hybrid and reranked retrieval using HitRate@5, MRR@5 and nDCG@5, and
-reports citation precision/recall, required-answer-term coverage, p95 latency and provider-reported
-token usage. An optional LLM judge adds a secondary faithfulness signal.
+The fixed evaluation dataset has 20 labelled questions across PDF, DOCX, PPTX and XLSX,
+with a reference answer and expected source for each question. It compares vector-only,
+keyword-only, hybrid and reranked retrieval using HitRate@5, MRR@5 and nDCG@5, and reports
+citation precision/recall, required-answer-term coverage, RAG pipeline p95 latency, token usage
+and configured cost estimates. An optional LLM judge adds secondary scores for answer
+correctness, faithfulness, answer relevance and context relevance, plus a judge-estimated
+unsupported-claim rate. The judge is an evaluation aid, not ground truth. See
+[Evaluation methodology](docs/EVALUATION.md) for metric definitions and limitations.
 
 Run the benchmark from your own machine against the deployed API. The Render Free service has
 no Shell access; configure the evaluator with the external Postgres connection URL plus Qdrant
@@ -183,12 +187,15 @@ python -m evaluation.run --api-base-url "https://YOUR-API.onrender.com/api/v1" -
 ```
 
 The JSON report is written to the local evaluation/reports/ folder. Keep the report and credentials
-out of Git. See docs/DEPLOYMENT.md (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/docs/DEPLOYMENT.md) for the external Render Postgres URL and
+out of Git. With --enable-llm-judge, the strict mode also checks minimum judge scores and the
+unsupported-claim proxy threshold. See docs/DEPLOYMENT.md (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/docs/DEPLOYMENT.md) for the external Render Postgres URL and
 Qdrant Cloud setup steps.
 
 The benchmark makes live OpenAI calls and writes a JSON report. Run it deliberately; it is not part
 of normal CI. Cost estimates are emitted only when current per-million-token prices are supplied
-through the optional `OPENAI_*_PRICE_PER_1M_USD` settings. They exclude document-ingestion embedding calls and optional judge calls.
+through the optional `OPENAI_*_PRICE_PER_1M_USD` settings. They include query embeddings, answer
+and optional judge tokens, but exclude document-ingestion embedding calls, reranker compute,
+database, hosting and storage costs.
 
 ## Configuration
 
