@@ -6,7 +6,8 @@
     "required_terms": [
       "65",
       "USD"
-    ]
+    ],
+    "reference_answer": "The daily meal per diem is USD 65 per traveler per calendar day."
   },
   {
     "id": "travel-02",
@@ -15,7 +16,8 @@
     "required_terms": [
       "220",
       "night"
-    ]
+    ],
+    "reference_answer": "The hotel reimbursement cap is USD 220 per night before taxes."
   },
   {
     "id": "travel-03",
@@ -24,7 +26,8 @@
     "required_terms": [
       "25",
       "receipt"
-    ]
+    ],
+    "reference_answer": "Itemized receipts are required for every individual expense above USD 25."
   },
   {
     "id": "travel-04",
@@ -33,7 +36,8 @@
     "required_terms": [
       "10",
       "business days"
-    ]
+    ],
+    "reference_answer": "Employees must submit travel expense claims within 10 business days of returning."
   },
   {
     "id": "travel-05",
@@ -41,7 +45,8 @@
     "expected_source": "eval_travel_policy.pdf",
     "required_terms": [
       "economy"
-    ]
+    ],
+    "reference_answer": "Economy class is required for flights with scheduled duration under 6 hours."
   },
   {
     "id": "security-01",
@@ -50,7 +55,8 @@
     "required_terms": [
       "multi-factor",
       "MFA"
-    ]
+    ],
+    "reference_answer": "Multi-factor authentication (MFA) is mandatory for every employee account that accesses company systems."
   },
   {
     "id": "security-02",
@@ -58,7 +64,8 @@
     "expected_source": "eval_security_handbook.docx",
     "required_terms": [
       "AES-256"
-    ]
+    ],
+    "reference_answer": "Company laptops must use full-disk AES-256 encryption."
   },
   {
     "id": "security-03",
@@ -66,7 +73,8 @@
     "expected_source": "eval_security_handbook.docx",
     "required_terms": [
       "15 minutes"
-    ]
+    ],
+    "reference_answer": "Employees must report suspected security incidents to the security team within 15 minutes of discovery."
   },
   {
     "id": "security-04",
@@ -74,7 +82,8 @@
     "expected_source": "eval_security_handbook.docx",
     "required_terms": [
       "90 days"
-    ]
+    ],
+    "reference_answer": "Customer data must be deleted or anonymized within 90 days after a customer contract terminates, unless a legal hold applies."
   },
   {
     "id": "security-05",
@@ -83,7 +92,8 @@
     "required_terms": [
       "lock",
       "screens"
-    ]
+    ],
+    "reference_answer": "Employees must lock their screens whenever they leave their desks, even briefly."
   },
   {
     "id": "roadmap-01",
@@ -91,7 +101,8 @@
     "expected_source": "eval_product_roadmap.pptx",
     "required_terms": [
       "Q1 2027"
-    ]
+    ],
+    "reference_answer": "The analytics beta launches in Q1 2027."
   },
   {
     "id": "roadmap-02",
@@ -99,7 +110,8 @@
     "expected_source": "eval_product_roadmap.pptx",
     "required_terms": [
       "Q2 2027"
-    ]
+    ],
+    "reference_answer": "The general release is planned for Q2 2027."
   },
   {
     "id": "roadmap-03",
@@ -107,7 +119,8 @@
     "expected_source": "eval_product_roadmap.pptx",
     "required_terms": [
       "12"
-    ]
+    ],
+    "reference_answer": "The beta program includes 12 design-partner customers."
   },
   {
     "id": "roadmap-04",
@@ -115,7 +128,8 @@
     "expected_source": "eval_product_roadmap.pptx",
     "required_terms": [
       "99.9"
-    ]
+    ],
+    "reference_answer": "The service availability target is 99.9 percent."
   },
   {
     "id": "roadmap-05",
@@ -124,7 +138,8 @@
     "required_terms": [
       "single sign-on",
       "audit log"
-    ]
+    ],
+    "reference_answer": "The first release includes single sign-on (SSO) and an audit log."
   },
   {
     "id": "finance-01",
@@ -132,7 +147,8 @@
     "expected_source": "eval_finance_budget.xlsx",
     "required_terms": [
       "120000"
-    ]
+    ],
+    "reference_answer": "The Engineering department's Q1 2027 budget is USD 120,000."
   },
   {
     "id": "finance-02",
@@ -140,7 +156,8 @@
     "expected_source": "eval_finance_budget.xlsx",
     "required_terms": [
       "76500"
-    ]
+    ],
+    "reference_answer": "Marketing's actual spend in Q1 2027 is USD 76,500."
   },
   {
     "id": "finance-03",
@@ -148,7 +165,8 @@
     "expected_source": "eval_finance_budget.xlsx",
     "required_terms": [
       "70000"
-    ]
+    ],
+    "reference_answer": "The Operations budget for Q2 2027 is USD 70,000."
   },
   {
     "id": "finance-04",
@@ -157,7 +175,8 @@
     "required_terms": [
       "Engineering",
       "135000"
-    ]
+    ],
+    "reference_answer": "Engineering has the largest Q2 2027 budget at USD 135,000."
   },
   {
     "id": "finance-05",
@@ -165,6 +184,7 @@
     "expected_source": "eval_finance_budget.xlsx",
     "required_terms": [
       "6000"
-    ]
+    ],
+    "reference_answer": "Engineering's Q1 2027 budget exceeds its actual spend by USD 6,000."
   }
 ]
