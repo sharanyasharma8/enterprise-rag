@@ -25,7 +25,7 @@ def compare_matched_pairs(
         if group not in {reference_group, comparison_group}:
             continue
         identifier = record.get(pair_id)
-        if identifier in grouped[identifier]:
+        if group in grouped[identifier]:
             raise ValueError(f"Matched pair {identifier!r} has duplicate group rows")
         grouped[identifier][group] = record
 
@@ -33,7 +33,7 @@ def compare_matched_pairs(
         raise ValueError("No matched comparison pairs were supplied")
 
     expected_groups = {reference_group, comparison_group}
-    for identifier, rows in grouped.items():
+    for rows in grouped.values():
         if set(rows) != expected_groups:
             raise ValueError(
                 "Every matched pair must have exactly one row for each comparison group"
