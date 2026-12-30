@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from statistics import mean
 from collections.abc import Iterable, Mapping
+from statistics import mean
 from typing import Any
 
 
