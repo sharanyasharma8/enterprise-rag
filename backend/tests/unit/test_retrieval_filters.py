@@ -35,5 +35,6 @@ async def test_metadata_filters_are_applied_to_both_retrieval_legs(monkeypatch):
         "section_title": "Financial Results",
     }
     for mock in (vector_search, keyword_search):
+        assert mock.await_args.kwargs["owner_id"] == owner_id
         for name, value in expected_filters.items():
             assert mock.await_args.kwargs[name] == value
