@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from statistics import mean
-from typing import Any, Iterable, Mapping
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 
 def compare_matched_pairs(
