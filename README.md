@@ -220,3 +220,8 @@ The Render Blueprint is for a small demo, not production. Its lightweight backen
 ## License
 
 MIT — see LICENSE (Link: https://github.com/sharanyasharma8/enterprise-rag/blob/master/LICENSE).
+
+
+## Responsible AI and model selection
+
+A deterministic PII masking pass now runs before content is sent to the model, selected prompt-injection and tenant-scope regressions are tested, and a matched-pair fairness evaluator is available for controlled reviews. The generative model comparison runner replays identical frozen contexts across OpenAI-compatible candidates. See [the governance and model-selection guide](docs/AI_GOVERNANCE_AND_MODEL_SELECTION.md). These controls are not a security certification; see the guide for remaining limitations.
