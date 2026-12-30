@@ -1,13 +1,13 @@
 """Matched-pair checks for controlled customer-facing AI fairness reviews."""
 from __future__ import annotations
 
-from typing import Any
-
-import pandas as pd
+from collections import defaultdict
+from statistics import mean
+from typing import Any, Iterable, Mapping
 
 
 def compare_matched_pairs(
-    records: pd.DataFrame,
+    records: Iterable[Mapping[str, Any]],
     *,
     pair_id: str,
     group_column: str,
@@ -16,37 +16,51 @@ def compare_matched_pairs(
     measures: list[str],
 ) -> dict[str, Any]:
     """Compare paired outputs while holding each supplied profile pair fixed."""
-    required = {pair_id, group_column, *measures}
-    missing = required - set(records.columns)
-    if missing:
-        raise ValueError(f"Fairness input is missing required columns: {sorted(missing)}")
     if not measures:
         raise ValueError("At least one outcome measure is required")
-    subset = records.loc[
-        records[group_column].isin([reference_group, comparison_group]),
-        [pair_id, group_column, *measures],
-    ].copy()
-    counts = subset.groupby(pair_id)[group_column].agg(list)
-    if counts.empty:
-        raise ValueError("No matched comparison pairs were supplied")
-    incomplete = counts.map(
-        lambda values: len(values) != 2 or set(values) != {reference_group, comparison_group}
-    )
-    if incomplete.any():
-        raise ValueError("Every matched pair must have exactly one row for each comparison group")
 
-    result: dict[str, Any] = {"pairs": int(len(counts)), "measures": {}}
+    grouped: dict[Any, dict[str, Mapping[str, Any]]] = defaultdict(dict)
+    for record in records:
+        group = record.get(group_column)
+        if group not in {reference_group, comparison_group}:
+            continue
+        identifier = record.get(pair_id)
+        if identifier in grouped[identifier]:
+            raise ValueError(f"Matched pair {identifier!r} has duplicate group rows")
+        grouped[identifier][group] = record
+
+    if not grouped:
+        raise ValueError("No matched comparison pairs were supplied")
+
+    expected_groups = {reference_group, comparison_group}
+    for identifier, rows in grouped.items():
+        if set(rows) != expected_groups:
+            raise ValueError(
+                "Every matched pair must have exactly one row for each comparison group"
+            )
+
+    result: dict[str, Any] = {"pairs": len(grouped), "measures": {}}
     for measure in measures:
-        subset[measure] = pd.to_numeric(subset[measure], errors="coerce")
-        if subset[measure].isna().any():
-            raise ValueError(f"Measure {measure!r} contains missing or non-numeric values")
-        pivot = subset.pivot(index=pair_id, columns=group_column, values=measure)
-        difference = pivot[comparison_group] - pivot[reference_group]
+        differences = []
+        reference_values = []
+        comparison_values = []
+        for rows in grouped.values():
+            try:
+                reference_value = float(rows[reference_group][measure])
+                comparison_value = float(rows[comparison_group][measure])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Measure {measure!r} contains missing or non-numeric values"
+                ) from exc
+            reference_values.append(reference_value)
+            comparison_values.append(comparison_value)
+            differences.append(comparison_value - reference_value)
+
         result["measures"][measure] = {
-            "reference_mean": float(pivot[reference_group].mean()),
-            "comparison_mean": float(pivot[comparison_group].mean()),
-            "mean_difference": float(difference.mean()),
-            "mean_absolute_difference": float(difference.abs().mean()),
-            "pairs_with_nonzero_difference": int(difference.ne(0).sum()),
+            "reference_mean": mean(reference_values),
+            "comparison_mean": mean(comparison_values),
+            "mean_difference": mean(differences),
+            "mean_absolute_difference": mean(abs(value) for value in differences),
+            "pairs_with_nonzero_difference": sum(value != 0 for value in differences),
         }
     return result
