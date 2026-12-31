@@ -210,7 +210,8 @@ async def _embed_missing(
             model=model,
             input=[text for _, text in batch],
         )
-        for item, (key, _) in zip(response.data, batch, strict=True):
+        ordered_items = sorted(response.data, key=lambda item: item.index)
+        for item, (key, _) in zip(ordered_items, batch, strict=True):
             cache[key] = item.embedding
         if response.usage is not None:
             token_count += int(response.usage.prompt_tokens)
