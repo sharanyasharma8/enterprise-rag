@@ -66,14 +66,14 @@ def compare_metrics(
         if expected is None:
             continue
         observed = current[metric]
-        if isinstance(expected, bool) or not isinstance(expected, (int, float)):
+        if isinstance(expected, bool) or not isinstance(expected, int | float):
             raise ValueError(f"Baseline metric {metric} must be numeric or null")
-        if isinstance(observed, bool) or not isinstance(observed, (int, float)) or not math.isfinite(observed):
+        if isinstance(observed, bool) or not isinstance(observed, int | float) or not math.isfinite(observed):
             raise ValueError(f"Current metric {metric} must be a finite number")
         if metric not in HIGHER_IS_BETTER and metric not in LOWER_IS_BETTER:
             raise ValueError(f"No comparison direction is registered for metric {metric}")
         tolerance = tolerances.get(metric, 0.0)
-        if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or tolerance < 0:
+        if isinstance(tolerance, bool) or not isinstance(tolerance, int | float) or tolerance < 0:
             raise ValueError(f"Tolerance for {metric} must be non-negative")
         direction = "higher" if metric in HIGHER_IS_BETTER else "lower"
         regressed = (
