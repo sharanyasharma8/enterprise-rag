@@ -11,8 +11,8 @@ OpenAI calls and should be run deliberately, not on every commit.
 """
 
 import argparse
-import hashlib
 import asyncio
+import hashlib
 import json
 import math
 import statistics
