@@ -1,0 +1,22 @@
+{
+  "embedding_models": [
+    "text-embedding-3-small",
+    "text-embedding-3-large"
+  ],
+  "chunk_sizes": [
+    200,
+    400,
+    800
+  ],
+  "overlaps": [
+    0,
+    60
+  ],
+  "strategies": [
+    "production",
+    "sentence",
+    "paragraph"
+  ],
+  "top_k": 5,
+  "batch_size": 64
+}
