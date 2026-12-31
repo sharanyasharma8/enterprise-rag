@@ -9,7 +9,7 @@ on:
       - "backend/app/chat/**"
       - "backend/app/evaluation/**"
       - "backend/evaluation/**"
-      - "backend/config.py"
+      - "backend/app/config.py"
       - "backend/requirements*.txt"
       - ".github/workflows/rag-evaluation.yml"
   pull_request:
@@ -20,7 +20,7 @@ on:
       - "backend/app/chat/**"
       - "backend/app/evaluation/**"
       - "backend/evaluation/**"
-      - "backend/config.py"
+      - "backend/app/config.py"
       - "backend/requirements*.txt"
       - ".github/workflows/rag-evaluation.yml"
   workflow_dispatch:
@@ -158,13 +158,13 @@ jobs:
           --output-dir evaluation/reports/embedding-experiments
           --run-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
       - name: Stop API and ingestion worker
-        if: always() && ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        if: always() && env.LIVE_EVALUATION_ENABLED == 'true'
         shell: bash
         run: |
           if [ -f /tmp/rag-worker.pid ]; then kill "$(cat /tmp/rag-worker.pid)" || true; fi
           if [ -f /tmp/rag-api.pid ]; then kill "$(cat /tmp/rag-api.pid)" || true; fi
       - name: Upload RAG and embedding evaluation evidence
-        if: always() && ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        if: always() && env.LIVE_EVALUATION_ENABLED == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: rag-quality-and-embedding-experiments-${{ github.run_id }}-${{ github.run_attempt }}
