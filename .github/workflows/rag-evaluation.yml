@@ -79,7 +79,9 @@ jobs:
       QDRANT_HOST: localhost
       QDRANT_PORT: "6333"
       JWT_SECRET_KEY: ci-rag-evaluation-secret
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY || 'sk-test-key-not-real' }}
+      LIVE_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      UPLOAD_DIR: ${{ runner.temp }}/enterprise-rag-uploads
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -100,7 +102,7 @@ jobs:
       - name: Check live evaluation credentials
         shell: bash
         run: |
-          if [ -z "${OPENAI_API_KEY:-}" ]; then
+          if [ -z "${LIVE_OPENAI_API_KEY:-}" ]; then
             echo "LIVE_EVALUATION_ENABLED=false" >> "$GITHUB_ENV"
             echo "No OPENAI_API_KEY secret is configured. Live RAG and embedding evaluations are skipped; offline tests still ran." >> "$GITHUB_STEP_SUMMARY"
           else
