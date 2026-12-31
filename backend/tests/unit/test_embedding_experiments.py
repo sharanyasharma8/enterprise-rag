@@ -1,4 +1,4 @@
-from app.evaluation.experiment_matrix import (
+from evaluation.experiment_matrix import (
     _validate_matrix,
     build_chunks,
     chunk_segment,
