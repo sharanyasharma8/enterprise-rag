@@ -1,4 +1,4 @@
-from app.evaluation.regression import compare_metrics, compare_report
+from evaluation.regression import compare_metrics, compare_report
 
 
 def test_quality_and_latency_regressions_are_detected():
