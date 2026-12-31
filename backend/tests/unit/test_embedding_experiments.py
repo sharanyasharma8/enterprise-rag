@@ -36,7 +36,7 @@ def test_sentence_strategy_keeps_sentence_units():
     chunks = chunk_segment(
         segment,
         strategy="sentence",
-        size=4,
+        size=2,
         overlap=0,
         encoding=encoding,
     )
