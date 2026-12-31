@@ -1,0 +1,173 @@
+name: RAG Quality and Embedding Experiments
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "backend/app/ingestion/**"
+      - "backend/app/retrieval/**"
+      - "backend/app/chat/**"
+      - "backend/app/evaluation/**"
+      - "backend/evaluation/**"
+      - "backend/config.py"
+      - "backend/requirements*.txt"
+      - ".github/workflows/rag-evaluation.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "backend/app/ingestion/**"
+      - "backend/app/retrieval/**"
+      - "backend/app/chat/**"
+      - "backend/app/evaluation/**"
+      - "backend/evaluation/**"
+      - "backend/config.py"
+      - "backend/requirements*.txt"
+      - ".github/workflows/rag-evaluation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rag-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rag-evaluation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rag_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: rag_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag_user -d rag_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      qdrant:
+        image: qdrant/qdrant:v1.11.3
+        ports:
+          - 6333:6333
+        options: >-
+          --health-cmd "bash -lc 'exec 3<>/dev/tcp/127.0.0.1/6333'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: rag_user
+      POSTGRES_PASSWORD: ci_password
+      POSTGRES_DB: rag_db
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+      QDRANT_HOST: localhost
+      QDRANT_PORT: "6333"
+      JWT_SECRET_KEY: ci-rag-evaluation-secret
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install CPU-only PyTorch
+        run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.4.1
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements-dev.txt
+      - name: Compile evaluation and application code
+        working-directory: backend
+        run: python -m compileall -q app evaluation tests
+      - name: Test chunking strategies and RAG regression gate
+        working-directory: backend
+        run: pytest tests/unit/test_embedding_experiments.py tests/unit/test_rag_regression.py -q
+      - name: Check live evaluation credentials
+        shell: bash
+        run: |
+          if [ -z "${OPENAI_API_KEY:-}" ]; then
+            echo "LIVE_EVALUATION_ENABLED=false" >> "$GITHUB_ENV"
+            echo "No OPENAI_API_KEY secret is configured. Live RAG and embedding evaluations are skipped; offline tests still ran." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "LIVE_EVALUATION_ENABLED=true" >> "$GITHUB_ENV"
+          fi
+      - name: Apply database migrations
+        if: ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        working-directory: backend
+        run: alembic upgrade head
+      - name: Start API and ingestion worker
+        if: ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        working-directory: backend
+        shell: bash
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/rag-api.log 2>&1 &
+          echo $! > /tmp/rag-api.pid
+          celery -A app.ingestion.celery_app.celery_app worker --loglevel=INFO --pool=solo --concurrency=1 > /tmp/rag-worker.log 2>&1 &
+          echo $! > /tmp/rag-worker.pid
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:8000/api/v1/health > /dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/rag-api.log
+            cat /tmp/rag-worker.log
+            exit 1
+          fi
+          sleep 3
+      - name: Run complete labelled RAG evaluation
+        if: ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        working-directory: backend
+        shell: bash
+        run: |
+          python -m evaluation.run --api-base-url http://127.0.0.1:8000/api/v1 --timeout-seconds 300
+          report_path=$(find evaluation/reports -maxdepth 1 -type f -name 'rag-evaluation-*.json' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d ' ' -f2-)
+          if [ -z "$report_path" ]; then
+            echo "The RAG evaluation did not produce a report."
+            exit 1
+          fi
+          echo "RAG_EVALUATION_REPORT=$report_path" >> "$GITHUB_ENV"
+      - name: Compare RAG metrics with approved baseline
+        if: ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        working-directory: backend
+        run: python -m evaluation.regression --report "$RAG_EVALUATION_REPORT" --baseline evaluation/rag-baseline.json
+      - name: Run embedding-model and chunking experiment matrix
+        if: ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        working-directory: backend
+        run: >-
+          python -m evaluation.experiment_matrix
+          --matrix evaluation/embedding-experiments.json
+          --output-dir evaluation/reports/embedding-experiments
+          --run-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+      - name: Stop API and ingestion worker
+        if: always() && ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        shell: bash
+        run: |
+          if [ -f /tmp/rag-worker.pid ]; then kill "$(cat /tmp/rag-worker.pid)" || true; fi
+          if [ -f /tmp/rag-api.pid ]; then kill "$(cat /tmp/rag-api.pid)" || true; fi
+      - name: Upload RAG and embedding evaluation evidence
+        if: always() && ${{ env.LIVE_EVALUATION_ENABLED == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rag-quality-and-embedding-experiments-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backend/evaluation/reports/
+          if-no-files-found: warn
+          retention-days: 90
