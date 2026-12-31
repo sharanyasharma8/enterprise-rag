@@ -1,9 +1,10 @@
+from app.ingestion.parsers.base import RawSegment
+
 from evaluation.experiment_matrix import (
     _validate_matrix,
     build_chunks,
     chunk_segment,
 )
-from app.ingestion.parsers.base import RawSegment
 
 
 class FakeEncoding:
