@@ -127,7 +127,7 @@ def compare_report(report: dict[str, Any], baseline_path: Path) -> dict[str, Any
         return {"status": "baseline_missing", "reason": "No approved baseline file exists."}
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
     baseline_metrics = baseline.get("metrics")
-    if not isinstance(baseline_metrics, dict) or not baseline_metrics:
+    if not isinstance(baseline_metrics, dict) or not any(value is not None for value in baseline_metrics.values()):
         return {"status": "baseline_missing", "reason": "The baseline has no approved metric values."}
     dataset_sha = report.get("dataset_sha256")
     baseline_dataset_sha = baseline.get("dataset_sha256")
