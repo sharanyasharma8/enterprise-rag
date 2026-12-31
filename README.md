@@ -153,6 +153,9 @@ counts and results are available in the GitHub Actions run linked from the repos
 
 ### Embedding and chunking experiments
 
+See the [experiment methodology and automated CI guide](docs/EMBEDDING-EXPERIMENTS.md) for the matrix, metrics, baseline process and limitations.
+
+
 The controlled experiment matrix compares:
 
 - Embeddings: text-embedding-3-small and text-embedding-3-large.
