@@ -11,6 +11,7 @@ OpenAI calls and should be run deliberately, not on every commit.
 """
 
 import argparse
+import hashlib
 import asyncio
 import json
 import math
@@ -445,6 +446,7 @@ async def run_benchmark(
             "reranker_enabled": settings.RERANKER_ENABLED,
             "judge_enabled": enable_llm_judge,
             "dataset": str(DATASET_PATH.name),
+            "dataset_sha256": hashlib.sha256(DATASET_PATH.read_bytes()).hexdigest(),
             "summary": summary,
             "results": results,
         }
