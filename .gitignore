@@ -16,3 +16,6 @@ uploads/
 
 # Generated live RAG benchmark reports (keep source dataset, not run outputs)
 backend/evaluation/reports/*.json
+
+# Controlled embedding/chunking experiment reports
+backend/evaluation/reports/embedding-experiments/
