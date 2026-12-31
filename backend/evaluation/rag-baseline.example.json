@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "approved_at": "REPLACE_AFTER_REVIEW",
+  "source_run_id": "REVIEWED_RUN_ID",
+  "chat_model": "gpt-4o-mini",
+  "embedding_model": "text-embedding-3-small",
+  "dataset": "questions.json",
+  "dataset_sha256": "REPLACE_WITH_SHA256",
+  "metrics": {
+    "vector_hit_rate_at_5": null,
+    "keyword_hit_rate_at_5": null,
+    "hybrid_hit_rate_at_5": null,
+    "reranked_hit_rate_at_5": null,
+    "vector_mrr_at_5": null,
+    "keyword_mrr_at_5": null,
+    "hybrid_mrr_at_5": null,
+    "reranked_mrr_at_5": null,
+    "vector_ndcg_at_5": null,
+    "keyword_ndcg_at_5": null,
+    "hybrid_ndcg_at_5": null,
+    "reranked_ndcg_at_5": null,
+    "citation_precision": null,
+    "citation_recall": null,
+    "answer_term_coverage": null,
+    "total_latency_p95_ms": null
+  }
+}

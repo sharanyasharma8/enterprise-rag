@@ -48,6 +48,7 @@ separately scaled API/worker deployments.
   Blueprint (one web service + temporary Postgres, with external Qdrant Cloud and OpenAI credentials).
 - RAG evaluation — a labelled multi-format corpus and a live runner comparing vector,
   keyword, hybrid and reranked retrieval, citations, answer coverage, latency and token usage.
+- Controlled retrieval experiments compare two embedding models, three chunking strategies, three chunk sizes and two overlap values on the same labelled questions.
 
 ## Quickstart
 
@@ -149,6 +150,44 @@ existing-collection payload-index upgrades, local/S3 storage behavior, Render co
 parsers, chunking, authentication, memory fallback, citation handling and retrieval metrics.
 The workflow also compiles the Python modules and emits coverage output. The exact latest test
 counts and results are available in the GitHub Actions run linked from the repository's Checks tab.
+
+### Embedding and chunking experiments
+
+See the [experiment methodology and automated CI guide](docs/EMBEDDING-EXPERIMENTS.md) for the matrix, metrics, baseline process and limitations.
+
+
+The controlled experiment matrix compares:
+
+- Embeddings: text-embedding-3-small and text-embedding-3-large.
+- Chunk sizes: 200, 400 and 800 tokens.
+- Overlap: 0 and 60 tokens.
+- Strategies: the production parser-boundary token window, sentence packing and paragraph packing.
+
+The runner uses the same four-format synthetic corpus and 20 labelled questions. It reports document-level HitRate@5, MRR@5 and nDCG@5, chunk counts, mean chunk length and embedding token usage. Identical text/model pairs are cached across configurations. Results include each model and all configuration parameters.
+
+Run the matrix from the backend directory:
+
+```bash
+export OPENAI_API_KEY="your-key"
+python -m evaluation.experiment_matrix --matrix evaluation/embedding-experiments.json
+```
+
+The matrix is a retrieval-only experiment: it does not generate answers or measure the live Qdrant/Postgres hybrid pipeline, reranking, citation quality or generation latency. The separate labelled RAG evaluation runner measures those parts of the deployed API.
+
+### Automated RAG evaluation and regression
+
+The dedicated RAG Quality and Embedding Experiments workflow is triggered by changes to ingestion, retrieval, chat, evaluation data, model configuration and relevant dependencies. When the repository secret OPENAI_API_KEY is available, it starts disposable PostgreSQL, Redis and Qdrant services, launches the API and Celery worker, runs the full 20-question RAG evaluation, compares the report with an approved baseline when one exists, and runs the complete embedding experiment matrix. Result JSON and Markdown are retained as a 90-day workflow artifact.
+
+Without OPENAI_API_KEY, the workflow still compiles the code and runs the offline experiment/regression tests, but it explicitly skips live provider calls. The normal Backend CI workflow remains responsible for the full offline and service-backed test suite.
+
+No approved RAG baseline is committed until a real run has been reviewed. Create the first baseline from a reviewed report:
+
+```bash
+cd backend
+python -m evaluation.regression --report evaluation/reports/rag-evaluation-<run-id>.json --baseline evaluation/rag-baseline.json --write-baseline
+```
+
+A changed labelled-question dataset invalidates the comparison. Baselines are never updated automatically by CI. To deliberately replace an existing baseline after review, add --force.
 
 ### Live end-to-end validation
 
